@@ -11,7 +11,7 @@
 
 <section class="py-20 px-6 bg-canvas">
     <div class="max-w-4xl mx-auto">
-        <p class="font-mono text-brand text-xs tracking-widest uppercase mb-3">Everything else</p>
+        <p class="eyebrow text-brand mb-3">Everything else</p>
         <h2 class="text-2xl font-black mb-10">All pages</h2>
         <div class="grid md:grid-cols-3 gap-6">
             {{-- Driven off config/pages.php so this grid can't drift from the

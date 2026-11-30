@@ -13,7 +13,7 @@
     <div class="studio-wrap grid md:grid-cols-2 gap-16">
 
         <div>
-            <p class="font-mono text-brand text-xs tracking-widest uppercase mb-4">Background</p>
+            <p class="eyebrow text-brand mb-4">Background</p>
             <h2 class="text-2xl mb-6">The work</h2>
             <div class="space-y-4 text-muted leading-relaxed">
                 <p>
@@ -43,7 +43,7 @@
         </div>
 
         <div>
-            <p class="font-mono text-brand text-xs tracking-widest uppercase mb-4">Stack</p>
+            <p class="eyebrow text-brand mb-4">Stack</p>
             <h2 class="text-2xl mb-6">What I work in</h2>
             <div class="grid grid-cols-2 gap-3">
                 @foreach([
@@ -63,8 +63,8 @@
 
 <section class="py-20 px-6 bg-surface">
     <div class="studio-wrap">
-        <p class="font-mono text-brand text-xs tracking-widest uppercase mb-4">Why async</p>
-        <h2 class="mb-6">No calls required — and that's a feature.</h2>
+        <p class="eyebrow text-brand mb-4">Why async</p>
+        <h2 class="section-heading mb-6">No calls required — and that's a feature.</h2>
         <div class="max-w-2xl space-y-4 text-muted leading-relaxed">
             <p>
                 Written communication produces a better record than a phone call. You get a scope document, not a memory of a conversation. I get to think carefully before I respond, not on the spot.

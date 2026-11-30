@@ -97,7 +97,7 @@
                  class="w-full aspect-[16/10] object-cover object-top border-b border-border">
             @endisset
             <div class="pt-5 flex flex-col flex-1">
-                <p class="font-mono text-brand text-xs tracking-widest uppercase mb-2">{{ $project['tag'] }}</p>
+                <p class="eyebrow text-brand mb-2">{{ $project['tag'] }}</p>
                 <h2 class="text-2xl mb-2">{{ $project['title'] }}</h2>
                 <p class="text-muted text-base leading-relaxed mb-4 flex-1">{{ $project['body'] }}</p>
                 <div class="flex items-center gap-5">
@@ -125,15 +125,15 @@
     </div>
 
     <div id="mods" class="max-w-6xl mx-auto mt-20 pt-14 border-t border-border">
-        <p class="studio-label text-brand mb-3">Game Mods</p>
-        <h2 class="mb-3">Mods &amp; addons, too.</h2>
+        <p class="eyebrow text-brand mb-3">Game Mods</p>
+        <h2 class="section-heading mb-3">Mods &amp; addons, too.</h2>
         <p class="text-muted text-base leading-relaxed max-w-2xl mb-9">
             When a game is missing something I want, I build it. These are published for anyone to download.
         </p>
         <div class="grid md:grid-cols-2 gap-7">
             @foreach($mods as $mod)
             <a href="{{ $mod['url'] }}" target="_blank" rel="noopener noreferrer" class="mod-card">
-                <span class="studio-label text-muted">{{ $mod['platform'] }}</span>
+                <span class="eyebrow text-muted">{{ $mod['platform'] }}</span>
                 <strong>{{ $mod['title'] }}</strong>
                 <span class="text-muted leading-relaxed flex-1">{{ $mod['body'] }}</span>
                 <span class="mod-card-cta">
@@ -150,7 +150,7 @@
 
 <section class="py-20 px-6 bg-brand text-white">
     <div class="max-w-3xl mx-auto text-center">
-        <h2 class="mb-4">Want something built like this?</h2>
+        <h2 class="section-heading mb-4">Want something built like this?</h2>
         <p class="text-white/80 mb-8 text-lg">Fill the intake form. I'll respond in writing with a clear scope and price.</p>
         <a href="/services#intake"
            class="inline-block bg-white text-brand hover:bg-surface font-bold px-10 py-4 rounded text-lg transition-colors">
