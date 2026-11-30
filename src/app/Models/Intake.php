@@ -93,6 +93,11 @@ class Intake extends Model
         return $this->sentAt($email) !== null;
     }
 
+    public function wasTracked(): bool
+    {
+        return $this->tracker_sent_at !== null;
+    }
+
     public function emailError(IntakeEmail $email): ?string
     {
         return $this->{$email->errorColumn()};

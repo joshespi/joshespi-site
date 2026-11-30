@@ -3,9 +3,12 @@
 namespace App\Livewire;
 
 use App\Enums\IntakeEmail;
+use App\Jobs\PushIntakeToTracker;
+use App\Jobs\SendIntakeEmail;
 use App\Models\Intake;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\Rule;
+use Throwable;
 use Illuminate\Validation\ValidationException;
 use Livewire\Component;
 
@@ -167,10 +170,10 @@ class IntakeForm extends Component
         RateLimiter::hit($key, 300);
 
         // Saved before anything is emailed: the row is the lead. The mail and
-        // the tracker push run after the response, so the visitor never waits
-        // on SMTP or the tracker, and a failure is only recorded on the row for
-        // the admin page, intake:resend or intake:push to retry. A dead relay
-        // or tracker never costs a submission.
+        // the tracker push are queued jobs, so the visitor never waits on SMTP
+        // or the tracker. A failure is recorded on the row and retried by the
+        // worker; the admin page, intake:resend and intake:push are the manual
+        // fallback. A dead relay or tracker never costs a submission.
         $intake = Intake::create([
             'name'     => $this->name,
             'email'    => $this->email,
@@ -182,11 +185,20 @@ class IntakeForm extends Component
             'details'  => $this->extraDetails() ?: null,
         ]);
 
-        defer(function () use ($intake) {
-            $intake->deliver(IntakeEmail::Notification);
-            $intake->deliver(IntakeEmail::Confirmation);
-            $intake->pushToTracker();
-        });
+        // The row is saved, so a queue that can't take the jobs (missing jobs
+        // table, or a sync connection running them inline) must not cost the
+        // visitor their submission. intake:resend and intake:push pick it up.
+        try {
+            foreach (IntakeEmail::cases() as $email) {
+                SendIntakeEmail::dispatch($intake, $email);
+            }
+
+            if (Intake::trackerConfigured()) {
+                PushIntakeToTracker::dispatch($intake);
+            }
+        } catch (Throwable $e) {
+            report($e);
+        }
 
         $this->submitted = true;
     }

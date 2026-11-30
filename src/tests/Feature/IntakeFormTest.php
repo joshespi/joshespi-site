@@ -2,15 +2,20 @@
 
 namespace Tests\Feature;
 
+use App\Enums\IntakeEmail;
+use App\Jobs\PushIntakeToTracker;
+use App\Jobs\SendIntakeEmail;
 use App\Livewire\IntakeForm;
 use App\Mail\IntakeConfirmation;
 use App\Mail\IntakeNotification;
 use App\Models\Intake;
+use Illuminate\Contracts\Bus\Dispatcher;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Support\Defer\DeferredCallbackCollection;
 use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
 use Livewire\Livewire;
+use RuntimeException;
 use Tests\TestCase;
 
 class IntakeFormTest extends TestCase
@@ -38,9 +43,19 @@ class IntakeFormTest extends TestCase
         // Tests about a missing notify address override this themselves.
         config(['mail.intake_notify_address' => 'notify@example.com']);
 
-        // Emails go out after the response; run them inline so tests can
-        // assert on them. The one test about the deferral turns this back off.
-        $this->withoutDefer();
+        // phpunit.xml runs the queue synchronously, so emails go out inline and
+        // tests can assert on them. Tests about queueing use Queue::fake().
+    }
+
+    /** Runs a queued job and expects the failure that hands the retry to the worker. */
+    private function assertJobThrows(SendIntakeEmail $job): void
+    {
+        try {
+            $job->handle();
+            $this->fail('The job should throw so the queue retries it.');
+        } catch (RuntimeException) {
+            $this->addToAssertionCount(1);
+        }
     }
 
     /** A filled-in form. Pass overrides for the field under test. */
@@ -92,10 +107,10 @@ class IntakeFormTest extends TestCase
         $this->assertNotNull($intake->confirmation_sent_at);
     }
 
-    public function test_emails_wait_until_after_the_response(): void
+    public function test_emails_are_queued_not_sent_during_the_request(): void
     {
         Mail::fake();
-        $this->withDefer();
+        Queue::fake();
 
         $this->form()->call('submit')->assertSet('submitted', true);
 
@@ -103,11 +118,33 @@ class IntakeFormTest extends TestCase
         $this->assertDatabaseCount('intakes', 1);
         Mail::assertNothingSent();
 
-        // ...and the mail goes out once the response is on its way.
-        app(DeferredCallbackCollection::class)->invoke();
+        // ...and the mail is left to the worker.
+        Queue::assertPushed(SendIntakeEmail::class, 2);
+        Queue::assertNotPushed(PushIntakeToTracker::class);
+    }
 
-        Mail::assertSent(IntakeNotification::class, 1);
-        Mail::assertSent(IntakeConfirmation::class, 1);
+    public function test_the_tracker_push_is_queued_when_configured(): void
+    {
+        Queue::fake();
+        config(['services.tracker.url' => 'http://tracker.test', 'services.tracker.token' => 'ttk_abc']);
+
+        $this->form()->call('submit');
+
+        Queue::assertPushed(PushIntakeToTracker::class, 1);
+    }
+
+    public function test_an_unavailable_queue_never_costs_the_visitor_their_submission(): void
+    {
+        $this->mock(Dispatcher::class)
+            ->shouldReceive('dispatch')
+            ->andThrow(new RuntimeException('queue down'));
+
+        $this->form()
+            ->call('submit')
+            ->assertHasNoErrors()
+            ->assertSet('submitted', true);
+
+        $this->assertDatabaseCount('intakes', 1);
     }
 
     public function test_service_specific_answers_are_stored_as_details(): void
@@ -129,7 +166,7 @@ class IntakeFormTest extends TestCase
         ], Intake::sole()->details);
     }
 
-    public function test_a_dead_mail_relay_still_saves_the_intake_and_thanks_the_visitor(): void
+    public function test_a_failed_send_is_recorded_and_thrown_for_the_worker_to_retry(): void
     {
         // A real transport pointed at a closed port: the same exception a
         // lapsed Brevo key or an SMTP outage produces.
@@ -137,17 +174,22 @@ class IntakeFormTest extends TestCase
             'mail.mailers.broken' => ['transport' => 'smtp', 'host' => '127.0.0.1', 'port' => 1, 'timeout' => 1],
             'mail.default'        => 'broken',
         ]);
+        $intake = Intake::factory()->undelivered()->create();
 
-        $this->form()
-            ->call('submit')
-            ->assertHasNoErrors()
-            ->assertSet('submitted', true);
+        $this->assertJobThrows(new SendIntakeEmail($intake, IntakeEmail::Confirmation));
 
-        $intake = Intake::sole();
-        $this->assertNull($intake->notification_sent_at);
-        $this->assertNotEmpty($intake->notification_error);
-        $this->assertNull($intake->confirmation_sent_at);
-        $this->assertNotEmpty($intake->confirmation_error);
+        $this->assertNull($intake->fresh()->confirmation_sent_at);
+        $this->assertNotEmpty($intake->fresh()->confirmation_error);
+    }
+
+    public function test_the_email_job_skips_an_email_that_already_went_out(): void
+    {
+        Mail::fake();
+        $intake = Intake::factory()->create(['notification_sent_at' => now()]);
+
+        (new SendIntakeEmail($intake, IntakeEmail::Notification))->handle();
+
+        Mail::assertNothingSent();
     }
 
     public function test_failed_validation_asks_the_view_to_focus_the_first_error(): void
@@ -307,6 +349,7 @@ class IntakeFormTest extends TestCase
         // The lead is in the database either way; the operator's missing env
         // var shows up as a failed notification to fix and resend.
         Mail::fake();
+        Queue::fake();
         config(['mail.intake_notify_address' => '']);
 
         $this->form()
@@ -314,10 +357,14 @@ class IntakeFormTest extends TestCase
             ->assertHasNoErrors()
             ->assertSet('submitted', true);
 
+        $intake = Intake::sole();
+        $this->assertJobThrows(new SendIntakeEmail($intake, IntakeEmail::Notification));
+        (new SendIntakeEmail($intake, IntakeEmail::Confirmation))->handle();
+
         Mail::assertNotSent(IntakeNotification::class);
         Mail::assertSent(IntakeConfirmation::class);
 
-        $intake = Intake::sole();
+        $intake->refresh();
         $this->assertNull($intake->notification_sent_at);
         $this->assertStringContainsString('INTAKE_NOTIFY_ADDRESS', $intake->notification_error);
         $this->assertNotNull($intake->confirmation_sent_at);

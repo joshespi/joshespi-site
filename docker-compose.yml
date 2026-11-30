@@ -1,5 +1,22 @@
 name: joshespi
 
+# Shared by the scheduler and queue workers below (see the scheduler comment).
+x-worker: &worker
+  build: .
+  restart: unless-stopped
+  user: www-data
+  entrypoint: []
+  env_file: .env
+  extra_hosts:
+    - "host.docker.internal:host-gateway"
+  volumes:
+    - ./src:/var/www/html
+  depends_on:
+    joshespi_app:
+      condition: service_healthy
+  networks:
+    - joshespi_net
+
 services:
   joshespi_app:
     build: .
@@ -41,22 +58,19 @@ services:
   # migrations, and a second copy racing it on the shared mount would corrupt
   # them. www-data, so files it creates under storage/ stay writable by fpm.
   joshespi_scheduler:
-    build: .
+    <<: *worker
     container_name: joshespi_scheduler
-    restart: unless-stopped
-    user: www-data
-    entrypoint: []
     command: ["php", "artisan", "schedule:work"]
-    env_file: .env
-    extra_hosts:
-      - "host.docker.internal:host-gateway"
-    volumes:
-      - ./src:/var/www/html
-    depends_on:
-      joshespi_app:
-        condition: service_healthy
-    networks:
-      - joshespi_net
+
+  # Processes the queue (QUEUE_CONNECTION=database): intake emails and the
+  # tracker push. Same image, mount and entrypoint bypass as the scheduler.
+  # --max-time recycles the worker hourly so it picks up deployed code, and
+  # --tries is left to each job. Failures that exhaust their tries land in
+  # failed_jobs; intake:resend and intake:push remain the manual fallback.
+  joshespi_queue:
+    <<: *worker
+    container_name: joshespi_queue
+    command: ["php", "artisan", "queue:work", "--sleep=3", "--max-time=3600"]
 
   # Production database. Opt-in through COMPOSE_PROFILES=mariadb in .env, so a
   # dev checkout on SQLite doesn't need DB passwords just to boot. The

@@ -2,10 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Jobs\PushIntakeToTracker;
 use App\Models\Intake;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
+use RuntimeException;
 use Tests\TestCase;
 
 class TrackerPushTest extends TestCase
@@ -65,5 +67,43 @@ class TrackerPushTest extends TestCase
 
         Http::assertSentCount(1);
         $this->assertNotNull($unsent->fresh()->tracker_sent_at);
+    }
+
+    public function test_the_job_throws_on_failure_so_the_worker_retries(): void
+    {
+        $this->configureTracker();
+        Http::fake(['tracker.test/*' => Http::response([], 500)]);
+        $intake = Intake::factory()->create();
+
+        $this->expectException(RuntimeException::class);
+
+        (new PushIntakeToTracker($intake))->handle();
+    }
+
+    public function test_the_job_does_nothing_when_unconfigured(): void
+    {
+        Http::fake();
+        config(['services.tracker.url' => '', 'services.tracker.token' => '']);
+
+        (new PushIntakeToTracker(Intake::factory()->create()))->handle();
+
+        Http::assertNothingSent();
+    }
+
+    public function test_the_job_does_nothing_when_already_pushed(): void
+    {
+        Http::fake();
+        $this->configureTracker();
+        $intake = Intake::factory()->create();
+        $intake->forceFill(['tracker_sent_at' => now()])->save();
+
+        (new PushIntakeToTracker($intake))->handle();
+
+        Http::assertNothingSent();
+    }
+
+    private function configureTracker(): void
+    {
+        config(['services.tracker.url' => 'http://tracker.test', 'services.tracker.token' => 'ttk_abc']);
     }
 }
