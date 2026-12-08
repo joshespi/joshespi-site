@@ -107,6 +107,9 @@ services:
     image: nginx:alpine
     container_name: joshespi_nginx
     restart: unless-stopped
+    environment:
+      TRUSTED_PROXY_IP: ${TRUSTED_PROXY_IP:?Set TRUSTED_PROXY_IP in .env to the reverse proxy IP}
+      NGINX_ENVSUBST_FILTER: '^TRUSTED_PROXY_IP$$'
     # The TLS-terminating reverse proxy is nginx on a SEPARATE box; this is the
     # docker host. Binding 127.0.0.1 here published the port to nobody at all —
     # no other machine can route to this one's loopback — so every request to
@@ -115,7 +118,7 @@ services:
     # which is how to tell this failure apart from a genuine upstream one.
     #
     # The forged X-Forwarded-For that the loopback bind was reaching for is
-    # dealt with where it belongs: set_real_ip_from in docker/nginx.conf now
+    # dealt with where it belongs: set_real_ip_from in docker/nginx.conf.template
     # trusts the proxy alone rather than all of RFC1918, so a LAN peer that
     # connects here directly has its XFF header ignored instead of believed.
     # Set JOSHESPI_BIND_ADDR to a single interface to narrow this further.
@@ -123,7 +126,7 @@ services:
       - "${JOSHESPI_BIND_ADDR:-0.0.0.0}:8081:80"
     volumes:
       - ./src/public:/var/www/html/public:ro
-      - ./docker/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./docker/nginx.conf.template:/etc/nginx/templates/default.conf.template:ro
       - ./docker/maintenance.html:/usr/share/nginx/maintenance/__maintenance.html:ro
     depends_on:
       joshespi_app:
@@ -131,7 +134,7 @@ services:
         # container to exist. Without this a fresh "compose up" spent the whole
         # build serving 502s. It does not cover a rebuild of the app alone —
         # nginx keeps running there — which is what the error_page fallback and
-        # the runtime DNS lookup in nginx.conf are for.
+        # the runtime DNS lookup in the nginx template are for.
         condition: service_healthy
     networks:
       - joshespi_net
