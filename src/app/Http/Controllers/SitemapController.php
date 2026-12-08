@@ -17,7 +17,7 @@ class SitemapController extends Controller
             $mtime = is_file($view) ? filemtime($view) : false;
 
             return [
-                'loc'     => url($page['path']),
+                'loc' => url($page['path']),
                 'lastmod' => date('Y-m-d', $mtime !== false ? $mtime : time()),
             ];
         }, config('pages'));

@@ -6,9 +6,10 @@ runs on a **different machine** and terminates TLS. Published on `8081`.
 That split is load-bearing: the port must be reachable on the LAN, not just on
 the docker host's loopback, or the proxy has nothing to connect to and every
 request comes back 502. Set `JOSHESPI_BIND_ADDR` in `.env` to pin it to one
-interface; it defaults to `0.0.0.0`. The proxy's address is also the only one
-trusted by `set_real_ip_from` in `docker/nginx.conf` — update it there if the
-proxy ever moves, or client IPs (and the intake form's rate limit) go wrong.
+interface; it defaults to `0.0.0.0`. Set `TRUSTED_PROXY_IP` in the root `.env`
+to the proxy's LAN address before deploying.
+If the proxy moves, update this value and run `docker compose up -d joshespi_nginx`
+so nginx continues to resolve client IPs for the intake rate limit.
 
 ## Stack
 
@@ -102,6 +103,26 @@ docker compose exec joshespi_app php artisan <command>
 docker compose logs -f joshespi_app
 docker compose exec joshespi_app bash
 ```
+
+## Deploying
+
+CI (`.github/workflows/ci.yml`) runs Pint, `composer audit`, the asset build
+and the tests on every PR and push. It deploys only when the checks pass and
+either a `v*` tag on main was pushed or a merged PR carried the `deploy` label.
+The deploy runs on the homelab's self-hosted runner, which SSHes to the server
+and runs `scripts/deploy.sh` there. If that fails, it rolls the code back to
+the previous commit. Runner and server setup: [docs/deploy-runner.md](docs/deploy-runner.md).
+
+By hand, on the server from the repo root:
+
+```bash
+bash scripts/deploy.sh                    # tip of main
+DEPLOY_REF=v1.2.0 bash scripts/deploy.sh  # an exact tag or commit
+bash scripts/deploy.sh --rollback         # code back to before the last deploy
+```
+
+Each deploy backs up first, and only one runs at a time. See the header of
+`scripts/deploy.sh` for the rest of the flags.
 
 ## Backups
 

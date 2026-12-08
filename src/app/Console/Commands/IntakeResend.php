@@ -36,7 +36,7 @@ class IntakeResend extends RetryIntakes
                         continue;
                     }
 
-                    $sent = $intake->deliver($email);
+                    $sent = $intake->tryDeliver($email);
                     yield ["#{$intake->id} {$email->value}", $sent, $intake->emailError($email)];
                 }
             },

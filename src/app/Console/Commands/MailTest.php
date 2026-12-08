@@ -25,15 +25,15 @@ class MailTest extends Command
 
         $mailer = config('mail.default');
         $this->line("Mailer: {$mailer}");
-        $this->line('From:   ' . config('mail.from.address'));
+        $this->line('From:   '.config('mail.from.address'));
         $this->line("To:     {$to}");
 
         try {
             Mail::to($to)->send(new TestMessage);
         } catch (Throwable $e) {
-            $this->error('Failed: ' . $e->getMessage());
+            $this->error('Failed: '.$e->getMessage());
             if ($e->getPrevious()) {
-                $this->line('Cause:  ' . $e->getPrevious()->getMessage());
+                $this->line('Cause:  '.$e->getPrevious()->getMessage());
             }
 
             return self::FAILURE;

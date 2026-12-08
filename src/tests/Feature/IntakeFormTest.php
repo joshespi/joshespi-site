@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\IntakeEmail;
+use App\Exceptions\IntakeNotifyAddressMissing;
 use App\Jobs\PushIntakeToTracker;
 use App\Jobs\SendIntakeEmail;
 use App\Livewire\IntakeForm;
@@ -15,21 +16,26 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
 use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\TestWith;
 use RuntimeException;
+use Symfony\Component\Mailer\Exception\TransportException;
+use Symfony\Component\Mime\Exception\RfcComplianceException;
+use Tests\Concerns\RunsQueueWorker;
 use Tests\TestCase;
 
 class IntakeFormTest extends TestCase
 {
     use RefreshDatabase;
+    use RunsQueueWorker;
 
     // Uses "Not sure / other" so no conditional fields are required
     private array $baseData = [
-        'name'     => 'Jane Client',
-        'email'    => 'jane@example.com',
-        'service'  => IntakeForm::OTHER_SERVICE,
-        'budget'   => '$500–$1,500',
+        'name' => 'Jane Client',
+        'email' => 'jane@example.com',
+        'service' => IntakeForm::OTHER_SERVICE,
+        'budget' => '$500–$1,500',
         'timeline' => 'Flexible',
-        'message'  => 'My WordPress site loads very slowly and I need help fixing the performance issues.',
+        'message' => 'My WordPress site loads very slowly and I need help fixing the performance issues.',
     ];
 
     protected function setUp(): void
@@ -38,24 +44,13 @@ class IntakeFormTest extends TestCase
 
         // Derived, not hardcoded: a literal '127.0.0.1' silently stops clearing
         // anything the day the test client reports a different address.
-        RateLimiter::clear('intake:' . request()->ip());
+        RateLimiter::clear('intake:'.request()->ip());
 
         // Tests about a missing notify address override this themselves.
         config(['mail.intake_notify_address' => 'notify@example.com']);
 
         // phpunit.xml runs the queue synchronously, so emails go out inline and
         // tests can assert on them. Tests about queueing use Queue::fake().
-    }
-
-    /** Runs a queued job and expects the failure that hands the retry to the worker. */
-    private function assertJobThrows(SendIntakeEmail $job): void
-    {
-        try {
-            $job->handle();
-            $this->fail('The job should throw so the queue retries it.');
-        } catch (RuntimeException) {
-            $this->addToAssertionCount(1);
-        }
     }
 
     /** A filled-in form. Pass overrides for the field under test. */
@@ -152,34 +147,75 @@ class IntakeFormTest extends TestCase
         Mail::fake();
 
         $this->form([
-            'service'         => 'Site Migration ($249)',
-            'wpAdminAccess'   => 'Yes',
+            'service' => 'Site Migration ($249)',
+            'wpAdminAccess' => 'Yes',
             'hostingProvider' => 'SiteGround',
-            'currentHost'     => 'GoDaddy',
-            'stackLanguage'   => 'ignored: not a DevOps service',
+            'currentHost' => 'GoDaddy',
+            'stackLanguage' => 'ignored: not a DevOps service',
         ])->call('submit')->assertHasNoErrors();
 
         $this->assertSame([
-            'WP admin access'  => 'Yes',
+            'WP admin access' => 'Yes',
             'Hosting provider' => 'SiteGround',
-            'Current host'     => 'GoDaddy',
+            'Current host' => 'GoDaddy',
         ], Intake::sole()->details);
     }
 
     public function test_a_failed_send_is_recorded_and_thrown_for_the_worker_to_retry(): void
     {
-        // A real transport pointed at a closed port: the same exception a
-        // lapsed Brevo key or an SMTP outage produces.
+        // A closed port simulates a temporarily unreachable SMTP relay.
         config([
             'mail.mailers.broken' => ['transport' => 'smtp', 'host' => '127.0.0.1', 'port' => 1, 'timeout' => 1],
-            'mail.default'        => 'broken',
+            'mail.default' => 'broken',
         ]);
+        $this->freezeTime();
         $intake = Intake::factory()->undelivered()->create();
 
-        $this->assertJobThrows(new SendIntakeEmail($intake, IntakeEmail::Confirmation));
+        $this->workOnce($job = new SendIntakeEmail($intake, IntakeEmail::Confirmation));
+
+        $this->assertReleasedForRetry($job);
 
         $this->assertNull($intake->fresh()->confirmation_sent_at);
         $this->assertNotEmpty($intake->fresh()->confirmation_error);
+    }
+
+    #[TestWith([535])]
+    #[TestWith([550])]
+    public function test_permanent_smtp_rejection_stops_the_job(int $code): void
+    {
+        $intake = Intake::factory()->undelivered()->create();
+        $failure = new TransportException('SMTP rejected the message', $code);
+        Mail::shouldReceive('to')->once()->andThrow($failure);
+
+        $this->workOnce(new SendIntakeEmail($intake, IntakeEmail::Confirmation));
+
+        $this->assertFailedForGood($failure);
+        $this->assertSame($failure->getMessage(), $intake->fresh()->confirmation_error);
+    }
+
+    public function test_a_malformed_recipient_stops_the_job(): void
+    {
+        $intake = Intake::factory()->undelivered()->create();
+        $failure = new RfcComplianceException('Email "jane@" does not comply with addr-spec of RFC 2822.');
+        Mail::shouldReceive('to')->once()->andThrow($failure);
+
+        $this->workOnce(new SendIntakeEmail($intake, IntakeEmail::Confirmation));
+
+        $this->assertFailedForGood($failure);
+        $this->assertSame($failure->getMessage(), $intake->fresh()->confirmation_error);
+    }
+
+    public function test_temporary_smtp_rejection_goes_back_to_the_worker(): void
+    {
+        $this->freezeTime();
+        $intake = Intake::factory()->undelivered()->create();
+        $failure = new TransportException('Mailbox busy, try again later', 451);
+        Mail::shouldReceive('to')->once()->andThrow($failure);
+
+        $this->workOnce($job = new SendIntakeEmail($intake, IntakeEmail::Confirmation));
+
+        $this->assertReleasedForRetry($job);
+        $this->assertSame($failure->getMessage(), $intake->fresh()->confirmation_error);
     }
 
     public function test_the_email_job_skips_an_email_that_already_went_out(): void
@@ -231,6 +267,20 @@ class IntakeFormTest extends TestCase
         $this->form(['service' => $devService])
             ->call('submit')
             ->assertHasErrors(['startingPoint' => 'required']);
+    }
+
+    public function test_integrations_are_only_saved_for_an_api_service(): void
+    {
+        Mail::fake();
+
+        // Typed while API Integration was selected, then the visitor switched.
+        $this->form([
+            'service' => 'Laravel Application',
+            'startingPoint' => 'Starting from scratch',
+            'integrations' => 'Stripe',
+        ])->call('submit')->assertHasNoErrors();
+
+        $this->assertSame(['Starting point' => 'Starting from scratch'], Intake::sole()->details);
     }
 
     public function test_submitted_flag_false_before_submit(): void
@@ -299,20 +349,174 @@ class IntakeFormTest extends TestCase
             ->assertHasErrors(['timeline' => 'in']);
     }
 
-    public function test_every_menu_option_passes_the_service_allowlist(): void
+    public function test_configured_service_controls_the_menu_validation_and_saved_answers(): void
     {
-        // Guards the allowlist against drifting away from the rendered <select>.
-        $menuValues = array_merge(
-            ...array_map('array_keys', array_values(IntakeForm::serviceMenu()))
-        );
+        Queue::fake();
+        config(['intake.services' => [
+            'New offering' => ['label' => 'Custom service label', 'group' => 'New group', 'fields' => ['development', 'integrations']],
+            'Unlabelled offering' => ['group' => 'New group'],
+        ]]);
 
-        foreach ($menuValues as $service) {
-            $this->assertContains(
-                $service,
-                IntakeForm::serviceValues(),
-                "Menu option [{$service}] is rendered but would fail validation."
+        $this->form(['service' => IntakeForm::OTHER_SERVICE])
+            ->assertSeeHtml('<optgroup label="New group">')
+            ->assertSeeHtml('<option value="New offering">Custom service label</option>')
+            ->assertSeeHtml('<option value="Unlabelled offering">Unlabelled offering</option>')
+            ->assertDontSeeHtml('<option value="'.e(IntakeForm::OTHER_SERVICE).'">')
+            ->call('submit')
+            ->assertHasErrors(['service' => 'in'])
+            ->set('service', 'New offering')
+            ->assertSeeHtml('id="integrations"')
+            ->assertDontSeeHtml('id="currentHost"')
+            ->call('submit')
+            ->assertHasErrors(['startingPoint' => 'required'])
+            ->set('startingPoint', 'Starting from scratch')
+            ->set('integrations', 'Billing API')
+            ->call('submit')
+            ->assertHasNoErrors();
+
+        $intake = Intake::sole();
+        $this->assertSame('New offering', $intake->service);
+        $this->assertSame([
+            'Starting point' => 'Starting from scratch',
+            'Integrations / APIs' => 'Billing API',
+        ], $intake->details);
+    }
+
+    public function test_wordpress_service_shows_only_the_wordpress_section(): void
+    {
+        Queue::fake();
+
+        $this->form(['service' => 'Speed Optimization ($349)'])
+            ->assertSeeHtml('name="wpAdminAccess"')
+            ->assertSeeHtml('id="hostingProvider"')
+            ->assertDontSeeHtml('id="currentHost"')
+            ->assertDontSeeHtml('name="startingPoint"')
+            ->assertDontSeeHtml('id="integrations"')
+            ->assertDontSeeHtml('id="stackLanguage"')
+            ->call('submit')
+            ->assertHasErrors(['wpAdminAccess' => 'required'])
+            ->assertHasNoErrors('startingPoint')
+            ->set('wpAdminAccess', 'Yes')
+            ->set('hostingProvider', 'SiteGround')
+            ->set('currentHost', 'Ignored host')
+            ->set('startingPoint', 'Ignored start')
+            ->set('integrations', 'Ignored API')
+            ->set('stackLanguage', 'Ignored stack')
+            ->call('submit')
+            ->assertHasNoErrors();
+
+        $this->assertSame([
+            'WP admin access' => 'Yes',
+            'Hosting provider' => 'SiteGround',
+        ], Intake::sole()->details);
+    }
+
+    public function test_migration_service_adds_the_current_host_to_the_wordpress_section(): void
+    {
+        Queue::fake();
+
+        $this->form(['service' => 'Site Migration ($249)'])
+            ->assertSeeHtml('name="wpAdminAccess"')
+            ->assertSeeHtml('id="hostingProvider"')
+            ->assertSeeHtml('id="currentHost"')
+            ->assertDontSeeHtml('name="startingPoint"')
+            ->assertDontSeeHtml('id="integrations"')
+            ->assertDontSeeHtml('id="stackLanguage"')
+            ->call('submit')
+            ->assertHasErrors(['wpAdminAccess' => 'required'])
+            ->set('wpAdminAccess', 'Not yet')
+            ->set('currentHost', 'GoDaddy')
+            ->set('integrations', 'Ignored API')
+            ->call('submit')
+            ->assertHasNoErrors();
+
+        $this->assertSame([
+            'WP admin access' => 'Not yet',
+            'Current host' => 'GoDaddy',
+        ], Intake::sole()->details);
+    }
+
+    public function test_devops_service_shows_only_the_stack_question_and_requires_nothing(): void
+    {
+        Queue::fake();
+
+        $this->form(['service' => 'Dockerize an Application'])
+            ->assertSeeHtml('id="stackLanguage"')
+            ->assertDontSeeHtml('name="wpAdminAccess"')
+            ->assertDontSeeHtml('name="startingPoint"')
+            ->assertDontSeeHtml('id="integrations"')
+            ->assertDontSeeHtml('id="currentHost"')
+            ->set('stackLanguage', 'PHP/Laravel')
+            ->set('wpAdminAccess', 'Ignored')
+            ->call('submit')
+            ->assertHasNoErrors();
+
+        $this->assertSame(['Stack / language' => 'PHP/Laravel'], Intake::sole()->details);
+    }
+
+    public function test_every_configured_section_is_one_the_component_knows(): void
+    {
+        foreach (config('intake.services') as $name => $service) {
+            $this->assertTrue(filled($service['group'] ?? null), "$name: every service needs a group");
+            $this->assertIsArray($service['fields'] ?? [], "$name: fields must be a list of sections");
+            $this->assertSame(
+                [],
+                array_diff($service['fields'] ?? [], array_keys(IntakeForm::SECTIONS)),
+                "$name names a section the component does not know",
             );
         }
+    }
+
+    public function test_an_unknown_section_name_fails_loudly(): void
+    {
+        $this->expectException(\ErrorException::class);
+
+        (new IntakeForm)->shows('wordpres');
+    }
+
+    #[TestWith(['Site Migration ($249)', 'hostingProvider', ['wpAdminAccess' => 'Yes']])]
+    #[TestWith(['Site Migration ($249)', 'currentHost', ['wpAdminAccess' => 'Yes']])]
+    #[TestWith(['API Integration', 'integrations', ['startingPoint' => 'Starting from scratch']])]
+    #[TestWith(['Dockerize an Application', 'stackLanguage', []])]
+    public function test_optional_answers_are_capped_at_255_characters(string $service, string $field, array $required): void
+    {
+        Queue::fake();
+
+        $this->form(['service' => $service, ...$required, $field => str_repeat('x', 256)])
+            ->call('submit')
+            ->assertHasErrors([$field => 'max']);
+
+        $this->assertDatabaseCount('intakes', 0);
+    }
+
+    public function test_a_hidden_section_answer_is_not_length_checked(): void
+    {
+        Queue::fake();
+
+        // Typed under another service, then hidden; it is never saved either.
+        $this->form(['stackLanguage' => str_repeat('x', 256)])
+            ->call('submit')
+            ->assertHasNoErrors();
+    }
+
+    public function test_a_nested_section_needs_its_parent_to_show(): void
+    {
+        Queue::fake();
+        config(['intake.services' => [
+            'Orphaned API work' => ['group' => 'New group', 'fields' => ['integrations', 'currentHost']],
+        ]]);
+
+        $this->form([
+            'service' => 'Orphaned API work',
+            'integrations' => 'Stripe',
+            'currentHost' => 'GoDaddy',
+        ])
+            ->assertDontSeeHtml('id="integrations"')
+            ->assertDontSeeHtml('id="currentHost"')
+            ->call('submit')
+            ->assertHasNoErrors();
+
+        $this->assertNull(Intake::sole()->details);
     }
 
     public function test_honeypot_submission_is_silently_discarded(): void
@@ -349,6 +553,7 @@ class IntakeFormTest extends TestCase
         // The lead is in the database either way; the operator's missing env
         // var shows up as a failed notification to fix and resend.
         Mail::fake();
+        $queue = Queue::getFacadeRoot();
         Queue::fake();
         config(['mail.intake_notify_address' => '']);
 
@@ -357,8 +562,11 @@ class IntakeFormTest extends TestCase
             ->assertHasNoErrors()
             ->assertSet('submitted', true);
 
+        // Back to the real queue, so a worker runs the notification job.
+        Queue::swap($queue);
         $intake = Intake::sole();
-        $this->assertJobThrows(new SendIntakeEmail($intake, IntakeEmail::Notification));
+        $this->workOnce(new SendIntakeEmail($intake, IntakeEmail::Notification));
+        $this->assertFailedForGood(new IntakeNotifyAddressMissing);
         (new SendIntakeEmail($intake, IntakeEmail::Confirmation))->handle();
 
         Mail::assertNotSent(IntakeNotification::class);

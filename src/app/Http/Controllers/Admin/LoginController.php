@@ -23,16 +23,16 @@ class LoginController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $credentials = $request->validate([
-            'email'    => 'required|email',
+            'email' => 'required|email',
             'password' => 'required|string',
         ]);
 
         // Per IP, not per account: the point is to slow a guesser down, and a
         // guesser picks the account.
-        $key = 'admin-login:' . $request->ip();
+        $key = 'admin-login:'.$request->ip();
         if (RateLimiter::tooManyAttempts($key, 5)) {
             throw ValidationException::withMessages([
-                'email' => 'Too many attempts. Try again in ' . RateLimiter::availableIn($key) . ' seconds.',
+                'email' => 'Too many attempts. Try again in '.RateLimiter::availableIn($key).' seconds.',
             ]);
         }
 

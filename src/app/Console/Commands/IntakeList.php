@@ -38,9 +38,9 @@ class IntakeList extends Command
                 $intake->service,
                 $intake->status->label(),
                 ...array_map(fn (IntakeEmail $email) => match (true) {
-                    $intake->wasSent($email)             => 'sent',
+                    $intake->wasSent($email) => 'sent',
                     $intake->emailError($email) !== null => '<fg=red>FAILED</>',
-                    default                              => 'not sent',
+                    default => 'not sent',
                 }, IntakeEmail::cases()),
             ]),
         );

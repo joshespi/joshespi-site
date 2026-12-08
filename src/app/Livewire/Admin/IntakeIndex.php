@@ -54,9 +54,9 @@ class IntakeIndex extends Component
         $counts = Intake::query()->toBase()->selectRaw('status, count(*) as total')->groupBy('status')->pluck('total', 'status');
 
         return view('livewire.admin.intake-index', [
-            'intakes'     => $intakes,
-            'counts'      => $counts,
-            'total'       => $counts->sum(),
+            'intakes' => $intakes,
+            'counts' => $counts,
+            'total' => $counts->sum(),
             'undelivered' => Intake::undelivered()->count(),
         ]);
     }

@@ -24,7 +24,7 @@ class IntakePush extends RetryIntakes
             $this->argument('ids'),
             Intake::untracked(),
             static function (Intake $intake): iterable {
-                $pushed = $intake->pushToTracker();
+                $pushed = $intake->tryPushToTracker();
 
                 return [["#{$intake->id}", $pushed, $intake->tracker_error]];
             },

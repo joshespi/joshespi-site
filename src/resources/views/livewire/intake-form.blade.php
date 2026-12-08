@@ -75,7 +75,6 @@
                         @endforeach
                     </optgroup>
                     @endforeach
-                    <option value="{{ IntakeForm::OTHER_SERVICE }}">{{ IntakeForm::OTHER_SERVICE }}</option>
                 </select>
                 <x-form-error field="service" />
             </div>
@@ -94,7 +93,7 @@
             @endif
 
             {{-- WordPress conditional fields --}}
-            @if($this->isWpService())
+            @if($this->shows('wordpress'))
             <x-intake-fields-box>
                 <fieldset>
                     <legend class="block text-sm font-semibold mb-2">Do you have WordPress admin access?</legend>
@@ -113,28 +112,30 @@
 
                 <div>
                     <label class="block text-sm font-semibold mb-1.5" for="hostingProvider">Hosting provider <span class="font-normal text-muted">(optional)</span></label>
-                    <input wire:model="hostingProvider" id="hostingProvider" type="text"
+                    <input wire:model="hostingProvider" id="hostingProvider" type="text" maxlength="255"
                            aria-describedby="hostingProvider-hint"
                            class="field"
                            placeholder="WP Engine, SiteGround, Bluehost...">
                     <p id="hostingProvider-hint" class="text-xs text-muted mt-1">Not sure? Check your billing emails or domain registrar — or just leave it blank.</p>
+                    <x-form-error field="hostingProvider" />
                 </div>
 
-                @if($this->isMigration())
+                @if($this->shows('currentHost'))
                 <div>
                     <label class="block text-sm font-semibold mb-1.5" for="currentHost">Current host you're migrating from <span class="font-normal text-muted">(optional)</span></label>
-                    <input wire:model="currentHost" id="currentHost" type="text"
+                    <input wire:model="currentHost" id="currentHost" type="text" maxlength="255"
                            aria-describedby="currentHost-hint"
                            class="field"
                            placeholder="GoDaddy, Bluehost...">
                     <p id="currentHost-hint" class="text-xs text-muted mt-1">Check your billing emails if you're not sure — or just leave it blank.</p>
+                    <x-form-error field="currentHost" />
                 </div>
                 @endif
             </x-intake-fields-box>
             @endif
 
             {{-- Custom Dev conditional fields --}}
-            @if($this->isCustomDevService())
+            @if($this->shows('development'))
             <x-intake-fields-box>
                 <fieldset>
                     <legend class="block text-sm font-semibold mb-2">Starting point</legend>
@@ -151,28 +152,30 @@
                     <x-form-error field="startingPoint" />
                 </fieldset>
 
-                @if($this->isApiIntegration())
+                @if($this->shows('integrations'))
                 <div>
                     <label class="block text-sm font-semibold mb-1.5" for="integrations">Required integrations / APIs <span class="font-normal text-muted">(optional)</span></label>
-                    <input wire:model="integrations" id="integrations" type="text"
+                    <input wire:model="integrations" id="integrations" type="text" maxlength="255"
                            aria-describedby="integrations-hint"
                            class="field"
                            placeholder="Stripe, Salesforce, QuickBooks...">
                     <p id="integrations-hint" class="text-xs text-muted mt-1">If you're not sure of the exact name, describe what you need it to connect to — I can figure out the rest.</p>
+                    <x-form-error field="integrations" />
                 </div>
                 @endif
             </x-intake-fields-box>
             @endif
 
             {{-- DevOps conditional fields --}}
-            @if($this->isDevOpsService())
+            @if($this->shows('devops'))
             <x-intake-fields-box>
                 <label class="block text-sm font-semibold mb-1.5" for="stackLanguage">Stack / language <span class="font-normal text-muted">(optional)</span></label>
-                <input wire:model="stackLanguage" id="stackLanguage" type="text"
+                <input wire:model="stackLanguage" id="stackLanguage" type="text" maxlength="255"
                        aria-describedby="stackLanguage-hint"
                        class="field"
                        placeholder="PHP/Laravel, Node, Python, Docker...">
                 <p id="stackLanguage-hint" class="text-xs text-muted mt-1">Not sure? That's fine — just describe what the app does and I'll ask follow-up questions.</p>
+                <x-form-error field="stackLanguage" />
             </x-intake-fields-box>
             @endif
 

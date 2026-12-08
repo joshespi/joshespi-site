@@ -15,11 +15,11 @@ class MailRenderTest extends TestCase
     public function test_notification_is_a_summary_that_links_to_the_admin(): void
     {
         $intake = Intake::factory()->create([
-            'name'     => 'Jane Client',
-            'email'    => 'jane@example.com',
-            'service'  => 'Speed Optimization ($349)',
+            'name' => 'Jane Client',
+            'email' => 'jane@example.com',
+            'service' => 'Speed Optimization ($349)',
             'timeline' => 'Flexible',
-            'message'  => 'The site is slow.',
+            'message' => 'The site is slow.',
         ]);
 
         $html = (new IntakeNotification($intake))->render();
@@ -37,12 +37,12 @@ class MailRenderTest extends TestCase
         // It goes to whatever address was typed in. Anything echoed here is
         // a stranger's words sent from this domain.
         $intake = Intake::factory()->create([
-            'name'     => 'NAME-MARKER',
-            'url'      => 'https://url-marker.example',
-            'service'  => 'Speed Optimization ($349)',
+            'name' => 'NAME-MARKER',
+            'url' => 'https://url-marker.example',
+            'service' => 'Speed Optimization ($349)',
             'timeline' => 'Flexible',
-            'message'  => 'BODY-MARKER visit my spam site',
-            'details'  => ['Hosting provider' => 'DETAIL-MARKER'],
+            'message' => 'BODY-MARKER visit my spam site',
+            'details' => ['Hosting provider' => 'DETAIL-MARKER'],
         ]);
 
         $html = (new IntakeConfirmation($intake))->render();
@@ -57,7 +57,7 @@ class MailRenderTest extends TestCase
     public function test_notification_values_are_escaped_not_injected(): void
     {
         $intake = Intake::factory()->create([
-            'name'   => '<script>alert(1)</script>',
+            'name' => '<script>alert(1)</script>',
             'budget' => '<img src=x onerror=alert(1)>',
         ]);
 

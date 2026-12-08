@@ -119,7 +119,7 @@ class RoutesTest extends TestCase
     public function test_pages_expose_canonical_and_open_graph_tags(): void
     {
         $this->get('/work')
-            ->assertSee('<link rel="canonical" href="' . url('/work') . '">', escape: false)
+            ->assertSee('<link rel="canonical" href="'.url('/work').'">', escape: false)
             ->assertSee('property="og:title"', escape: false)
             ->assertSee('name="twitter:card"', escape: false);
     }

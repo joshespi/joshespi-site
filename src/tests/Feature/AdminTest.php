@@ -210,6 +210,22 @@ class AdminTest extends TestCase
         $this->assertNull($intake->fresh()->notification_sent_at);
     }
 
+    public function test_a_resend_that_fails_is_recorded_and_shown_on_the_page(): void
+    {
+        Mail::fake();
+        config(['mail.intake_notify_address' => '']);
+        $intake = Intake::factory()->undelivered()->create();
+
+        Livewire::test(IntakeShow::class, ['intake' => $intake])
+            ->call('resend', 'notification')
+            ->assertOk()
+            ->assertSee('INTAKE_NOTIFY_ADDRESS is not configured.');
+
+        Mail::assertNothingSent();
+        $this->assertNull($intake->fresh()->notification_sent_at);
+        $this->assertSame('INTAKE_NOTIFY_ADDRESS is not configured.', $intake->fresh()->notification_error);
+    }
+
     public function test_intake_can_be_deleted_with_its_notes(): void
     {
         $intake = Intake::factory()->create();

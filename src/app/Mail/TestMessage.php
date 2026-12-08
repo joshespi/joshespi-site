@@ -14,13 +14,13 @@ class TestMessage extends Mailable
 {
     public function envelope(): Envelope
     {
-        return new Envelope(subject: 'Test email from ' . config('app.name'));
+        return new Envelope(subject: 'Test email from '.config('app.name'));
     }
 
     public function content(): Content
     {
         return new Content(
-            htmlString: '<p>If you can read this, outbound mail from ' . e(config('app.url')) . ' is working.</p>',
+            htmlString: '<p>If you can read this, outbound mail from '.e(config('app.url')).' is working.</p>',
         );
     }
 }

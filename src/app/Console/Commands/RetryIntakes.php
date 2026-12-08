@@ -19,7 +19,7 @@ abstract class RetryIntakes extends Command
 
         if ($ids && $intakes->count() !== count(array_unique($ids))) {
             $missing = array_diff($ids, $intakes->modelKeys());
-            $this->warn('No intake with ID: ' . implode(', ', $missing));
+            $this->warn('No intake with ID: '.implode(', ', $missing));
         }
 
         $succeeded = $failed = 0;
