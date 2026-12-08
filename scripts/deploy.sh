@@ -176,7 +176,13 @@ main() {
     docker compose restart joshespi_scheduler joshespi_queue
 
     # docker/nginx.conf.template is bind-mounted and rendered at container
-    # start, so only a recreate (a rebuild above) picks up edits to it.
+    # start. "compose up --build" does NOT recreate nginx for that: its image
+    # and service definition are unchanged, so compose leaves it running on the
+    # old rendered config. Restart it explicitly so template edits take effect.
+    if [ "$rebuild" = 1 ]; then
+        echo "==> restart nginx (re-renders its config template)"
+        docker compose restart joshespi_nginx
+    fi
 
     # --- 4. Smoke test --------------------------------------------------------
     # Laravel's built-in /up health route, through nginx. The port may be bound
