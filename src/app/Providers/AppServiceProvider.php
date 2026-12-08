@@ -24,7 +24,7 @@ class AppServiceProvider extends ServiceProvider
         // and points it at the <x-form-error> message, which renders as
         // id="name-error". The .field utility styles the invalid state.
         Blade::directive('invalid', fn (string $field) => "<?php if (\$errors->has({$field})): ?>"
-            . "aria-invalid=\"true\" aria-describedby=\"<?php echo e({$field}); ?>-error\""
-            . '<?php endif; ?>');
+            ."aria-invalid=\"true\" aria-describedby=\"<?php echo e({$field}); ?>-error\""
+            .'<?php endif; ?>');
     }
 }

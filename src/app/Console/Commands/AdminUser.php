@@ -42,12 +42,12 @@ class AdminUser extends Command
         $isNew = ! $user->exists;
 
         $user->forceFill([
-            'name'     => $user->name ?? $this->option('name'),
+            'name' => $user->name ?? $this->option('name'),
             'password' => $password,
         ])->save();
 
         $this->info($isNew ? "Created admin {$email}." : "Reset the password for {$email}.");
-        $this->line('Sign in at ' . route('admin.login'));
+        $this->line('Sign in at '.route('admin.login'));
 
         return self::SUCCESS;
     }

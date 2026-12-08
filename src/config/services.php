@@ -31,7 +31,7 @@ return [
     // Tradesman Tracker: each saved intake is also pushed there for triage.
     // Leave either value empty to turn the push off.
     'tracker' => [
-        'url'   => env('TRACKER_URL', ''),
+        'url' => env('TRACKER_URL', ''),
         'token' => env('TRACKER_TOKEN', ''),
     ],
 
