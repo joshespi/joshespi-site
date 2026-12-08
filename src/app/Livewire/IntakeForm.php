@@ -8,18 +8,12 @@ use App\Jobs\SendIntakeEmail;
 use App\Models\Intake;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\Rule;
-use Throwable;
 use Illuminate\Validation\ValidationException;
 use Livewire\Component;
+use Throwable;
 
 class IntakeForm extends Component
 {
-    private const WP_SECURITY_AUDIT = 'WordPress Security Audit';
-    private const WP_MIGRATION      = 'Site Migration ($249)';
-    private const API_INTEGRATION   = 'API Integration';
-
-    public const OTHER_SERVICE = 'Not sure / other';
-
     // The option lists the <select>s render and the validator checks against.
     // Kept here so a value can never appear in the markup without being
     // accepted, or be accepted without appearing in the markup.
@@ -50,19 +44,49 @@ class IntakeForm extends Component
         'Starting from scratch',
     ];
 
+    // The catch-all service: asks no follow-up questions. A config key, named
+    // here so the factory and tests don't repeat the string.
+    public const OTHER_SERVICE = 'Not sure / other';
+
+    // The section names a service's `fields` list in config/intake.php may use,
+    // mapped to the section each one is nested inside (null for top level).
+    // Each gates one block of the view, one validation rule and one saved answer.
+    // A nested section only shows when its parent does, because the view only
+    // renders it inside the parent's box.
+    public const SECTIONS = [
+        'wordpress' => null,
+        'currentHost' => 'wordpress',
+        'development' => null,
+        'integrations' => 'development',
+        'devops' => null,
+    ];
+
     public string $name = '';
+
     public string $email = '';
+
     public string $url = '';
+
     public string $service = '';
+
     public string $budget = '';
+
     public string $timeline = '';
+
     public string $wpAdminAccess = '';
+
     public string $hostingProvider = '';
+
     public string $currentHost = '';
+
     public string $startingPoint = '';
+
     public string $integrations = '';
+
     public string $stackLanguage = '';
+
     public string $message = '';
+
     public bool $submitted = false;
 
     // Honeypot. Hidden from people, irresistible to form-stuffing bots.
@@ -70,73 +94,37 @@ class IntakeForm extends Component
 
     protected array $messages = [
         'message.min' => 'Please give a bit more detail — at least 20 characters.',
-        'service.in'  => 'Please pick one of the listed services.',
-        'budget.in'   => 'Please pick one of the listed budget ranges.',
+        'service.in' => 'Please pick one of the listed services.',
+        'budget.in' => 'Please pick one of the listed budget ranges.',
         'timeline.in' => 'Please pick one of the listed timelines.',
     ];
 
     // Keys = submitted values, values = display labels. Group keys = optgroup labels.
     public static function serviceMenu(): array
     {
-        return [
-            'WordPress — Fixed Price' => [
-                'Stuck Site Diagnostic ($149)'          => 'Stuck Site Diagnostic — $149',
-                'Speed Optimization ($349)'             => 'Speed Optimization — $349',
-                'Hacked Site Cleanup ($499)'            => 'Hacked Site Cleanup — $499',
-                self::WP_MIGRATION                      => 'Site Migration — $249',
-                'Maintenance Retainer — Basic ($99/mo)' => 'Maintenance Retainer Basic — $99/mo',
-                'Maintenance Retainer — Plus ($199/mo)' => 'Maintenance Retainer Plus — $199/mo',
-            ],
-            'Custom Development' => [
-                'Custom WordPress Plugin'   => 'Custom WordPress Plugin',
-                'Laravel Application'       => 'Laravel Application',
-                self::API_INTEGRATION       => 'API Integration',
-                'Internal Tool / Dashboard' => 'Internal Tool / Dashboard',
-            ],
-            'DevOps & Security' => [
-                'Dockerize an Application'   => 'Dockerize an Application',
-                self::WP_SECURITY_AUDIT      => 'WordPress Security Audit',
-                'Server Setup & Hardening'   => 'Server Setup & Hardening',
-                'CI/CD Pipeline'             => 'CI/CD Pipeline',
-            ],
-        ];
+        $groups = [];
+
+        foreach (config('intake.services') as $value => $service) {
+            $groups[$service['group']][$value] = $service['label'] ?? $value;
+        }
+
+        return $groups;
     }
 
-    /** Every value the service <select> can legitimately submit. */
     public static function serviceValues(): array
     {
-        $grouped = array_map('array_keys', array_values(self::serviceMenu()));
-
-        return [...array_merge(...$grouped), self::OTHER_SERVICE];
+        return array_keys(config('intake.services'));
     }
 
-    public function isWpService(): bool
+    /** Whether the selected service asks the questions in this section. */
+    public function shows(string $section): bool
     {
-        // WordPress Security Audit is listed under DevOps but needs WP access fields
-        return array_key_exists($this->service, self::serviceMenu()['WordPress — Fixed Price'])
-            || $this->service === self::WP_SECURITY_AUDIT;
-    }
+        // No fallback: a misspelled section name should fail loudly, not
+        // quietly hide its questions.
+        $parent = self::SECTIONS[$section];
 
-    public function isMigration(): bool
-    {
-        return $this->service === self::WP_MIGRATION;
-    }
-
-    public function isApiIntegration(): bool
-    {
-        return $this->service === self::API_INTEGRATION;
-    }
-
-    public function isCustomDevService(): bool
-    {
-        return array_key_exists($this->service, self::serviceMenu()['Custom Development']);
-    }
-
-    public function isDevOpsService(): bool
-    {
-        // WordPress Security Audit uses WP field set instead
-        return array_key_exists($this->service, self::serviceMenu()['DevOps & Security'])
-            && $this->service !== self::WP_SECURITY_AUDIT;
+        return in_array($section, config('intake.services')[$this->service]['fields'] ?? [], true)
+            && ($parent === null || $this->shows($parent));
     }
 
     public function submit(): void
@@ -149,7 +137,7 @@ class IntakeForm extends Component
             return;
         }
 
-        $key = 'intake:' . request()->ip();
+        $key = 'intake:'.request()->ip();
         if (RateLimiter::tooManyAttempts($key, 5)) {
             $this->addError('form', 'Too many submissions — please wait a few minutes before trying again.');
 
@@ -171,18 +159,18 @@ class IntakeForm extends Component
 
         // Saved before anything is emailed: the row is the lead. The mail and
         // the tracker push are queued jobs, so the visitor never waits on SMTP
-        // or the tracker. A failure is recorded on the row and retried by the
-        // worker; the admin page, intake:resend and intake:push are the manual
-        // fallback. A dead relay or tracker never costs a submission.
+        // or the tracker. Failures are recorded on the row. The worker retries
+        // transient failures. The admin page, intake:resend and intake:push
+        // provide manual recovery.
         $intake = Intake::create([
-            'name'     => $this->name,
-            'email'    => $this->email,
-            'url'      => $this->url ?: null,
-            'service'  => $this->service,
-            'budget'   => $this->budget,
+            'name' => $this->name,
+            'email' => $this->email,
+            'url' => $this->url ?: null,
+            'service' => $this->service,
+            'budget' => $this->budget,
             'timeline' => $this->timeline,
-            'message'  => $this->message,
-            'details'  => $this->extraDetails() ?: null,
+            'message' => $this->message,
+            'details' => $this->extraDetails() ?: null,
         ]);
 
         // The row is saved, so a queue that can't take the jobs (missing jobs
@@ -211,21 +199,39 @@ class IntakeForm extends Component
     private function validationRules(): array
     {
         $rules = [
-            'name'     => 'required|string|max:100',
-            'email'    => 'required|email|max:150',
-            'url'      => 'nullable|string|max:255',
-            'service'  => ['required', 'string', Rule::in(self::serviceValues())],
-            'budget'   => ['required', 'string', Rule::in(self::BUDGETS)],
+            'name' => 'required|string|max:100',
+            'email' => 'required|email|max:150',
+            'url' => 'nullable|string|max:255',
+            'service' => ['required', 'string', Rule::in(self::serviceValues())],
+            'budget' => ['required', 'string', Rule::in(self::BUDGETS)],
             'timeline' => ['required', 'string', Rule::in(self::TIMELINES)],
-            'message'  => 'required|string|min:20|max:3000',
+            'message' => 'required|string|min:20|max:3000',
         ];
 
-        if ($this->isWpService()) {
+        // The optional free-text answers are saved into details and pushed to
+        // the tracker, so they get the same cap as url. Only checked while
+        // their section shows: a hidden one is never saved.
+        $optionalText = 'nullable|string|max:255';
+
+        if ($this->shows('wordpress')) {
             $rules['wpAdminAccess'] = ['required', Rule::in(self::WP_ADMIN_ACCESS)];
+            $rules['hostingProvider'] = $optionalText;
         }
 
-        if ($this->isCustomDevService()) {
+        if ($this->shows('currentHost')) {
+            $rules['currentHost'] = $optionalText;
+        }
+
+        if ($this->shows('development')) {
             $rules['startingPoint'] = ['required', Rule::in(self::STARTING_POINTS)];
+        }
+
+        if ($this->shows('integrations')) {
+            $rules['integrations'] = $optionalText;
+        }
+
+        if ($this->shows('devops')) {
+            $rules['stackLanguage'] = $optionalText;
         }
 
         return $rules;
@@ -236,25 +242,26 @@ class IntakeForm extends Component
     {
         $details = [];
 
-        if ($this->isWpService()) {
+        if ($this->shows('wordpress')) {
             $details['WP admin access'] = $this->wpAdminAccess;
             if ($this->hostingProvider) {
                 $details['Hosting provider'] = $this->hostingProvider;
             }
         }
 
-        if ($this->isMigration() && $this->currentHost) {
+        if ($this->shows('currentHost') && $this->currentHost) {
             $details['Current host'] = $this->currentHost;
         }
 
-        if ($this->isCustomDevService()) {
+        if ($this->shows('development')) {
             $details['Starting point'] = $this->startingPoint;
-            if ($this->integrations) {
-                $details['Integrations / APIs'] = $this->integrations;
-            }
         }
 
-        if ($this->isDevOpsService() && $this->stackLanguage) {
+        if ($this->shows('integrations') && $this->integrations) {
+            $details['Integrations / APIs'] = $this->integrations;
+        }
+
+        if ($this->shows('devops') && $this->stackLanguage) {
             $details['Stack / language'] = $this->stackLanguage;
         }
 
