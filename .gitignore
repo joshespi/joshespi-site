@@ -2,3 +2,5 @@ joshespi_db_data/
 backups/
 CLAUDE.md
 .env
+.deploy-previous
+.deploy.lock
