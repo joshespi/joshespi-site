@@ -125,6 +125,15 @@ server {
         # would make url() emit http:// in canonical tags and the sitemap.
         fastcgi_param HTTP_X_FORWARDED_FOR $remote_addr;
 
+        # fastcgi_params sets REMOTE_ADDR to $remote_addr, which realip has
+        # already swapped for the visitor's public IP. Laravel only trusts
+        # private-range proxies, so off-LAN requests failed that check, the
+        # forwarded proto was ignored, and asset URLs came out http:// on an
+        # https page — blocked by the CSP as mixed content. Hand PHP the actual
+        # peer (the proxy or docker's gateway) instead; it reads the real client
+        # from the X-Forwarded-For pinned above.
+        fastcgi_param REMOTE_ADDR $realip_remote_addr;
+
         # server_tokens does not cover the header PHP emits itself.
         fastcgi_hide_header X-Powered-By;
     }

@@ -64,6 +64,13 @@
             'url' => 'https://wowledger.joshespi.com/',
             'image' => 'wowledger',
         ],
+        [
+            'tag' => 'Blog',
+            'title' => 'OmniGeek',
+            'body' => 'An invite-only mini-blog for a handful of geeks. Anyone can read; posting is by invitation. Multi-part series, tags, search, and email subscriptions by category, author, or series.',
+            'url' => 'https://omnigeek.net/',
+            'github' => 'https://github.com/joshespi/omnigeek.net',
+        ],
     ];
 
     $mods = [

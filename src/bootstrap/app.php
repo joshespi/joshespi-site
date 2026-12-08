@@ -15,8 +15,10 @@ return Application::configure(basePath: dirname(__DIR__))
         // any visitor forge request()->ip() and mint unlimited rate-limit buckets
         // for the intake form. Private ranges cover the compose bridge network
         // whatever subnet Docker hands it; php-fpm's port is never published, so
-        // nothing outside the network can reach it directly. nginx also pins the
-        // header to $remote_addr, so a forged one never gets this far.
+        // nothing outside the network can reach it directly. nginx passes its own
+        // peer as REMOTE_ADDR (so this check sees a private address) and pins
+        // X-Forwarded-For to the realip-resolved client, so a forged one never
+        // gets this far.
         $middleware->trustProxies(at: [
             '10.0.0.0/8',
             '172.16.0.0/12',
