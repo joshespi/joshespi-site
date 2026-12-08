@@ -67,7 +67,10 @@ fi
 # Desktop bind mounts, which do not carry POSIX ownership at all.
 chown -R www-data:www-data storage bootstrap/cache database 2>/dev/null \
     || echo "[entrypoint] chown skipped — mount does not support ownership"
-chmod -R 775 storage bootstrap/cache database 2>/dev/null \
+# ug+rwX, not 775: database/ holds tracked PHP files on the bind mount, and
+# setting their exec bit shows up as a mode change in the host checkout, which
+# makes scripts/deploy.sh refuse the next deploy. X adds exec to directories only.
+chmod -R ug+rwX storage bootstrap/cache database 2>/dev/null \
     || echo "[entrypoint] chmod skipped — mount does not support modes"
 
 # sessions live in the database by default, so an unmigrated schema 500s every
