@@ -3,16 +3,13 @@
 namespace App\Jobs;
 
 use App\Enums\IntakeEmail;
+use App\Exceptions\PermanentDeliveryFailure;
 use App\Models\Intake;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
-use RuntimeException;
+use Illuminate\Queue\Middleware\FailOnException;
 
-/**
- * One intake email, off the request. Intake::deliver() records the outcome on
- * the row and returns false on failure; throwing here hands the retry to the
- * worker. intake:resend remains the fallback once the tries run out.
- */
+/** Deliver one email off the request and leave failed sends available to intake:resend. */
 class SendIntakeEmail implements ShouldQueue
 {
     use Queueable;
@@ -22,8 +19,12 @@ class SendIntakeEmail implements ShouldQueue
     /** @var list<int> */
     public array $backoff = [30, 120, 600];
 
-    public function __construct(public Intake $intake, public IntakeEmail $email)
+    public function __construct(public Intake $intake, public IntakeEmail $email) {}
+
+    /** Failures that would repeat on every retry fail the job at once; the rest go back to the worker. */
+    public function middleware(): array
     {
+        return [new FailOnException([PermanentDeliveryFailure::class])];
     }
 
     public function handle(): void
@@ -32,8 +33,6 @@ class SendIntakeEmail implements ShouldQueue
             return;
         }
 
-        if (! $this->intake->deliver($this->email)) {
-            throw new RuntimeException("Intake #{$this->intake->id} {$this->email->value} email failed.");
-        }
+        $this->intake->deliver($this->email);
     }
 }

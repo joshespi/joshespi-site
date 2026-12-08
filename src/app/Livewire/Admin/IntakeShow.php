@@ -50,7 +50,7 @@ class IntakeShow extends Component
     public function resend(string $email): void
     {
         if ($email = IntakeEmail::tryFrom($email)) {
-            $this->intake->deliver($email);
+            $this->intake->tryDeliver($email);
         }
     }
 
