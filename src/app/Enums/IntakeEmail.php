@@ -25,4 +25,15 @@ enum IntakeEmail: string
     {
         return "{$this->value}_error";
     }
+
+    /** A bounced receipt is routine. A missed notification can cost a lead. */
+    public function failureLogLevel(): string
+    {
+        return $this === self::Notification ? 'error' : 'warning';
+    }
+
+    public function failureMessage(): string
+    {
+        return "{$this->value} email failed";
+    }
 }

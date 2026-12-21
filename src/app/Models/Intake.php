@@ -8,19 +8,17 @@ use App\Exceptions\IntakeNotifyAddressMissing;
 use App\Exceptions\PermanentDeliveryFailure;
 use App\Mail\IntakeConfirmation;
 use App\Mail\IntakeNotification;
+use App\Support\DeliveryChannel;
 use Database\Factories\IntakeFactory;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
-use InvalidArgumentException;
-use Symfony\Component\Mailer\Exception\TransportException;
 use Throwable;
 
 class Intake extends Model
@@ -125,22 +123,12 @@ class Intake extends Model
      */
     public function deliver(IntakeEmail $email): void
     {
-        // A client's receipt bouncing off a typo'd address is routine; my
-        // own notification failing means a lead I might not know about.
         $this->recordAttempt(
-            sentColumn: $email->sentAtColumn(),
-            errorColumn: $email->errorColumn(),
-            logLevel: $email === IntakeEmail::Notification ? 'error' : 'warning',
-            failureMessage: "{$email->value} email failed",
-            send: fn () => match ($email) {
+            DeliveryChannel::forEmail($email),
+            fn () => match ($email) {
                 IntakeEmail::Notification => Mail::to($this->notifyAddress())->send(new IntakeNotification($this)),
                 IntakeEmail::Confirmation => Mail::to($this->email)->send(new IntakeConfirmation($this)),
             },
-            // No notify address, bad mailer config or a malformed recipient
-            // (InvalidArgumentException), or an SMTP 5xx rejection.
-            isPermanent: static fn (Throwable $e) => $e instanceof IntakeNotifyAddressMissing
-                || $e instanceof InvalidArgumentException
-                || ($e instanceof TransportException && $e->getCode() >= 500 && $e->getCode() < 600),
         );
     }
 
@@ -170,11 +158,8 @@ class Intake extends Model
         }
 
         $this->recordAttempt(
-            sentColumn: 'tracker_sent_at',
-            errorColumn: 'tracker_error',
-            logLevel: 'warning',
-            failureMessage: 'tracker push failed',
-            send: fn () => Http::withToken(config('services.tracker.token'))
+            DeliveryChannel::tracker(),
+            fn () => Http::withToken(config('services.tracker.token'))
                 ->acceptJson()
                 ->connectTimeout(3)
                 ->timeout(5)
@@ -190,11 +175,6 @@ class Intake extends Model
                     'details' => $this->details ?: null,
                 ])
                 ->throw(),
-            // A 4xx rejects this payload for good, except 408 and 429, which ask
-            // the client to come back later.
-            isPermanent: static fn (Throwable $e) => $e instanceof RequestException
-                && $e->response->clientError()
-                && ! in_array($e->response->status(), [408, 429], true),
         );
     }
 
@@ -232,24 +212,18 @@ class Intake extends Model
         }
     }
 
-    private function recordAttempt(
-        string $sentColumn,
-        string $errorColumn,
-        string $logLevel,
-        string $failureMessage,
-        callable $send,
-        callable $isPermanent,
-    ): void {
+    private function recordAttempt(DeliveryChannel $channel, callable $send): void
+    {
         try {
             $send();
         } catch (Throwable $e) {
-            Log::log($logLevel, "Intake #{$this->id}: {$failureMessage}", ['error' => $e->getMessage()]);
-            $this->forceFill([$errorColumn => Str::limit($e->getMessage(), 1000)])->save();
+            Log::log($channel->logLevel, "Intake #{$this->id}: {$channel->failureMessage}", ['error' => $e->getMessage()]);
+            $this->forceFill([$channel->errorColumn => Str::limit($e->getMessage(), 1000)])->save();
 
-            throw $this->recordedFailure = $isPermanent($e) ? new PermanentDeliveryFailure($e) : $e;
+            throw $this->recordedFailure = $channel->isPermanent($e) ? new PermanentDeliveryFailure($e) : $e;
         }
 
-        $this->forceFill([$sentColumn => now(), $errorColumn => null])->save();
+        $this->forceFill([$channel->sentColumn => now(), $channel->errorColumn => null])->save();
     }
 
     private function notifyAddress(): string
