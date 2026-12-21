@@ -11,6 +11,8 @@ use Illuminate\Http\Client\Request;
 use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\Exceptions;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Mockery;
 use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Tests\Concerns\RunsQueueWorker;
@@ -52,6 +54,20 @@ class TrackerPushTest extends TestCase
         $this->assertNotNull($intake->fresh()->tracker_error);
         // Already logged and on the row; reporting it again would be noise.
         Exceptions::assertNothingReported();
+    }
+
+    public function test_a_failed_push_is_logged_as_a_warning(): void
+    {
+        Log::spy();
+        $this->configureTracker();
+        Http::fake(['tracker.test/*' => Http::response(['message' => 'down'], 500)]);
+        $intake = Intake::factory()->create();
+
+        $this->assertFalse($intake->tryPushToTracker());
+
+        Log::shouldHaveReceived('log')
+            ->with('warning', "Intake #{$intake->id}: tracker push failed", Mockery::any())
+            ->once();
     }
 
     public function test_try_push_reports_a_failure_that_is_not_the_delivery(): void

@@ -1,5 +1,6 @@
 <?php
 
+use App\Enums\IntakeSection;
 use App\Livewire\IntakeForm;
 
 $wordpress = 'WordPress — Fixed Price';
@@ -9,36 +10,35 @@ $devops = 'DevOps & Security';
 return [
     // Keys are saved on intake records. Labels (default: the key) and groups
     // only affect display; every service needs a group.
-    // The optional fields list names the follow-up question sections a service
-    // shows. IntakeForm::SECTIONS lists the valid names and which ones nest
-    // inside another; a nested one only shows when its parent is listed too.
+    // The optional fields list selects follow-up sections. A nested section
+    // (see IntakeSection::parent()) brings its parent's questions along.
     'services' => [
         'Stuck Site Diagnostic ($149)' => [
-            'label' => 'Stuck Site Diagnostic — $149', 'group' => $wordpress, 'fields' => ['wordpress'],
+            'label' => 'Stuck Site Diagnostic — $149', 'group' => $wordpress, 'fields' => [IntakeSection::WordPress],
         ],
         'Speed Optimization ($349)' => [
-            'label' => 'Speed Optimization — $349', 'group' => $wordpress, 'fields' => ['wordpress'],
+            'label' => 'Speed Optimization — $349', 'group' => $wordpress, 'fields' => [IntakeSection::WordPress],
         ],
         'Hacked Site Cleanup ($499)' => [
-            'label' => 'Hacked Site Cleanup — $499', 'group' => $wordpress, 'fields' => ['wordpress'],
+            'label' => 'Hacked Site Cleanup — $499', 'group' => $wordpress, 'fields' => [IntakeSection::WordPress],
         ],
         'Site Migration ($249)' => [
-            'label' => 'Site Migration — $249', 'group' => $wordpress, 'fields' => ['wordpress', 'currentHost'],
+            'label' => 'Site Migration — $249', 'group' => $wordpress, 'fields' => [IntakeSection::CurrentHost],
         ],
         'Maintenance Retainer — Basic ($99/mo)' => [
-            'label' => 'Maintenance Retainer Basic — $99/mo', 'group' => $wordpress, 'fields' => ['wordpress'],
+            'label' => 'Maintenance Retainer Basic — $99/mo', 'group' => $wordpress, 'fields' => [IntakeSection::WordPress],
         ],
         'Maintenance Retainer — Plus ($199/mo)' => [
-            'label' => 'Maintenance Retainer Plus — $199/mo', 'group' => $wordpress, 'fields' => ['wordpress'],
+            'label' => 'Maintenance Retainer Plus — $199/mo', 'group' => $wordpress, 'fields' => [IntakeSection::WordPress],
         ],
-        'Custom WordPress Plugin' => ['group' => $development, 'fields' => ['development']],
-        'Laravel Application' => ['group' => $development, 'fields' => ['development']],
-        'API Integration' => ['group' => $development, 'fields' => ['development', 'integrations']],
-        'Internal Tool / Dashboard' => ['group' => $development, 'fields' => ['development']],
-        'Dockerize an Application' => ['group' => $devops, 'fields' => ['devops']],
-        'WordPress Security Audit' => ['group' => $devops, 'fields' => ['wordpress']],
-        'Server Setup & Hardening' => ['group' => $devops, 'fields' => ['devops']],
-        'CI/CD Pipeline' => ['group' => $devops, 'fields' => ['devops']],
+        'Custom WordPress Plugin' => ['group' => $development, 'fields' => [IntakeSection::Development]],
+        'Laravel Application' => ['group' => $development, 'fields' => [IntakeSection::Development]],
+        'API Integration' => ['group' => $development, 'fields' => [IntakeSection::Integrations]],
+        'Internal Tool / Dashboard' => ['group' => $development, 'fields' => [IntakeSection::Development]],
+        'Dockerize an Application' => ['group' => $devops, 'fields' => [IntakeSection::DevOps]],
+        'WordPress Security Audit' => ['group' => $devops, 'fields' => [IntakeSection::WordPress]],
+        'Server Setup & Hardening' => ['group' => $devops, 'fields' => [IntakeSection::DevOps]],
+        'CI/CD Pipeline' => ['group' => $devops, 'fields' => [IntakeSection::DevOps]],
         IntakeForm::OTHER_SERVICE => ['group' => 'Other'],
     ],
 ];

@@ -3,6 +3,7 @@
 namespace App\Livewire;
 
 use App\Enums\IntakeEmail;
+use App\Enums\IntakeSection;
 use App\Jobs\PushIntakeToTracker;
 use App\Jobs\SendIntakeEmail;
 use App\Models\Intake;
@@ -47,19 +48,6 @@ class IntakeForm extends Component
     // The catch-all service: asks no follow-up questions. A config key, named
     // here so the factory and tests don't repeat the string.
     public const OTHER_SERVICE = 'Not sure / other';
-
-    // The section names a service's `fields` list in config/intake.php may use,
-    // mapped to the section each one is nested inside (null for top level).
-    // Each gates one block of the view, one validation rule and one saved answer.
-    // A nested section only shows when its parent does, because the view only
-    // renders it inside the parent's box.
-    public const SECTIONS = [
-        'wordpress' => null,
-        'currentHost' => 'wordpress',
-        'development' => null,
-        'integrations' => 'development',
-        'devops' => null,
-    ];
 
     public string $name = '';
 
@@ -117,14 +105,17 @@ class IntakeForm extends Component
     }
 
     /** Whether the selected service asks the questions in this section. */
-    public function shows(string $section): bool
+    public function shows(IntakeSection $section): bool
     {
-        // No fallback: a misspelled section name should fail loudly, not
-        // quietly hide its questions.
-        $parent = self::SECTIONS[$section];
+        foreach (config('intake.services')[$this->service]['fields'] ?? [] as $listed) {
+            // Listing a nested section brings its parent along, since the view
+            // only renders it inside the parent's box.
+            if ($listed === $section || $listed->parent() === $section) {
+                return true;
+            }
+        }
 
-        return in_array($section, config('intake.services')[$this->service]['fields'] ?? [], true)
-            && ($parent === null || $this->shows($parent));
+        return false;
     }
 
     public function submit(): void
@@ -213,24 +204,24 @@ class IntakeForm extends Component
         // their section shows: a hidden one is never saved.
         $optionalText = 'nullable|string|max:255';
 
-        if ($this->shows('wordpress')) {
+        if ($this->shows(IntakeSection::WordPress)) {
             $rules['wpAdminAccess'] = ['required', Rule::in(self::WP_ADMIN_ACCESS)];
             $rules['hostingProvider'] = $optionalText;
         }
 
-        if ($this->shows('currentHost')) {
+        if ($this->shows(IntakeSection::CurrentHost)) {
             $rules['currentHost'] = $optionalText;
         }
 
-        if ($this->shows('development')) {
+        if ($this->shows(IntakeSection::Development)) {
             $rules['startingPoint'] = ['required', Rule::in(self::STARTING_POINTS)];
         }
 
-        if ($this->shows('integrations')) {
+        if ($this->shows(IntakeSection::Integrations)) {
             $rules['integrations'] = $optionalText;
         }
 
-        if ($this->shows('devops')) {
+        if ($this->shows(IntakeSection::DevOps)) {
             $rules['stackLanguage'] = $optionalText;
         }
 
@@ -242,26 +233,26 @@ class IntakeForm extends Component
     {
         $details = [];
 
-        if ($this->shows('wordpress')) {
+        if ($this->shows(IntakeSection::WordPress)) {
             $details['WP admin access'] = $this->wpAdminAccess;
             if ($this->hostingProvider) {
                 $details['Hosting provider'] = $this->hostingProvider;
             }
         }
 
-        if ($this->shows('currentHost') && $this->currentHost) {
+        if ($this->shows(IntakeSection::CurrentHost) && $this->currentHost) {
             $details['Current host'] = $this->currentHost;
         }
 
-        if ($this->shows('development')) {
+        if ($this->shows(IntakeSection::Development)) {
             $details['Starting point'] = $this->startingPoint;
         }
 
-        if ($this->shows('integrations') && $this->integrations) {
+        if ($this->shows(IntakeSection::Integrations) && $this->integrations) {
             $details['Integrations / APIs'] = $this->integrations;
         }
 
-        if ($this->shows('devops') && $this->stackLanguage) {
+        if ($this->shows(IntakeSection::DevOps) && $this->stackLanguage) {
             $details['Stack / language'] = $this->stackLanguage;
         }
 
