@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\IntakeEmail;
+use App\Enums\IntakeSection;
 use App\Exceptions\IntakeNotifyAddressMissing;
 use App\Jobs\PushIntakeToTracker;
 use App\Jobs\SendIntakeEmail;
@@ -12,6 +13,7 @@ use App\Mail\IntakeNotification;
 use App\Models\Intake;
 use Illuminate\Contracts\Bus\Dispatcher;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
@@ -205,6 +207,21 @@ class IntakeFormTest extends TestCase
         $this->assertSame($failure->getMessage(), $intake->fresh()->confirmation_error);
     }
 
+    #[TestWith(['notification', 'error'])]
+    #[TestWith(['confirmation', 'warning'])]
+    public function test_a_failed_email_is_logged_louder_when_it_is_my_notification(string $email, string $level): void
+    {
+        Log::spy();
+        $intake = Intake::factory()->undelivered()->create();
+        Mail::shouldReceive('to')->once()->andThrow(new RuntimeException('relay down'));
+
+        $this->assertFalse($intake->tryDeliver(IntakeEmail::from($email)));
+
+        Log::shouldHaveReceived('log')
+            ->with($level, "Intake #{$intake->id}: {$email} email failed", ['error' => 'relay down'])
+            ->once();
+    }
+
     public function test_temporary_smtp_rejection_goes_back_to_the_worker(): void
     {
         $this->freezeTime();
@@ -353,7 +370,7 @@ class IntakeFormTest extends TestCase
     {
         Queue::fake();
         config(['intake.services' => [
-            'New offering' => ['label' => 'Custom service label', 'group' => 'New group', 'fields' => ['development', 'integrations']],
+            'New offering' => ['label' => 'Custom service label', 'group' => 'New group', 'fields' => [IntakeSection::Development, IntakeSection::Integrations]],
             'Unlabelled offering' => ['group' => 'New group'],
         ]]);
 
@@ -454,24 +471,15 @@ class IntakeFormTest extends TestCase
         $this->assertSame(['Stack / language' => 'PHP/Laravel'], Intake::sole()->details);
     }
 
-    public function test_every_configured_section_is_one_the_component_knows(): void
+    public function test_every_configured_service_is_well_formed(): void
     {
         foreach (config('intake.services') as $name => $service) {
             $this->assertTrue(filled($service['group'] ?? null), "$name: every service needs a group");
             $this->assertIsArray($service['fields'] ?? [], "$name: fields must be a list of sections");
-            $this->assertSame(
-                [],
-                array_diff($service['fields'] ?? [], array_keys(IntakeForm::SECTIONS)),
-                "$name names a section the component does not know",
-            );
+            foreach ($service['fields'] ?? [] as $section) {
+                $this->assertInstanceOf(IntakeSection::class, $section, "$name has an unknown section");
+            }
         }
-    }
-
-    public function test_an_unknown_section_name_fails_loudly(): void
-    {
-        $this->expectException(\ErrorException::class);
-
-        (new IntakeForm)->shows('wordpres');
     }
 
     #[TestWith(['Site Migration ($249)', 'hostingProvider', ['wpAdminAccess' => 'Yes']])]
@@ -499,24 +507,44 @@ class IntakeFormTest extends TestCase
             ->assertHasNoErrors();
     }
 
-    public function test_a_nested_section_needs_its_parent_to_show(): void
+    public function test_a_nested_section_brings_its_parent_along(): void
     {
         Queue::fake();
         config(['intake.services' => [
-            'Orphaned API work' => ['group' => 'New group', 'fields' => ['integrations', 'currentHost']],
+            'API work' => ['group' => 'New group', 'fields' => [IntakeSection::Integrations]],
         ]]);
 
-        $this->form([
-            'service' => 'Orphaned API work',
-            'integrations' => 'Stripe',
-            'currentHost' => 'GoDaddy',
-        ])
-            ->assertDontSeeHtml('id="integrations"')
-            ->assertDontSeeHtml('id="currentHost"')
+        $this->form(['service' => 'API work', 'integrations' => 'Stripe'])
+            ->assertSeeHtml('id="integrations"')
+            ->call('submit')
+            ->assertHasErrors(['startingPoint' => 'required'])
+            ->set('startingPoint', 'Starting from scratch')
             ->call('submit')
             ->assertHasNoErrors();
 
-        $this->assertNull(Intake::sole()->details);
+        $this->assertSame(
+            ['Starting point' => 'Starting from scratch', 'Integrations / APIs' => 'Stripe'],
+            Intake::sole()->details,
+        );
+    }
+
+    public function test_a_parent_section_does_not_bring_its_nested_sections(): void
+    {
+        Queue::fake();
+        config(['intake.services' => [
+            'Plain dev work' => ['group' => 'New group', 'fields' => [IntakeSection::Development]],
+        ]]);
+
+        $this->form([
+            'service' => 'Plain dev work',
+            'startingPoint' => 'Starting from scratch',
+            'integrations' => 'Stripe',
+        ])
+            ->assertDontSeeHtml('id="integrations"')
+            ->call('submit')
+            ->assertHasNoErrors();
+
+        $this->assertSame(['Starting point' => 'Starting from scratch'], Intake::sole()->details);
     }
 
     public function test_honeypot_submission_is_silently_discarded(): void

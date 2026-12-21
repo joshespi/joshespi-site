@@ -1,4 +1,5 @@
 @php
+    use App\Enums\IntakeSection;
     use App\Livewire\IntakeForm;
 @endphp
 
@@ -93,7 +94,7 @@
             @endif
 
             {{-- WordPress conditional fields --}}
-            @if($this->shows('wordpress'))
+            @if($this->shows(IntakeSection::WordPress))
             <x-intake-fields-box>
                 <fieldset>
                     <legend class="block text-sm font-semibold mb-2">Do you have WordPress admin access?</legend>
@@ -120,7 +121,7 @@
                     <x-form-error field="hostingProvider" />
                 </div>
 
-                @if($this->shows('currentHost'))
+                @if($this->shows(IntakeSection::CurrentHost))
                 <div>
                     <label class="block text-sm font-semibold mb-1.5" for="currentHost">Current host you're migrating from <span class="font-normal text-muted">(optional)</span></label>
                     <input wire:model="currentHost" id="currentHost" type="text" maxlength="255"
@@ -135,7 +136,7 @@
             @endif
 
             {{-- Custom Dev conditional fields --}}
-            @if($this->shows('development'))
+            @if($this->shows(IntakeSection::Development))
             <x-intake-fields-box>
                 <fieldset>
                     <legend class="block text-sm font-semibold mb-2">Starting point</legend>
@@ -152,7 +153,7 @@
                     <x-form-error field="startingPoint" />
                 </fieldset>
 
-                @if($this->shows('integrations'))
+                @if($this->shows(IntakeSection::Integrations))
                 <div>
                     <label class="block text-sm font-semibold mb-1.5" for="integrations">Required integrations / APIs <span class="font-normal text-muted">(optional)</span></label>
                     <input wire:model="integrations" id="integrations" type="text" maxlength="255"
@@ -167,7 +168,7 @@
             @endif
 
             {{-- DevOps conditional fields --}}
-            @if($this->shows('devops'))
+            @if($this->shows(IntakeSection::DevOps))
             <x-intake-fields-box>
                 <label class="block text-sm font-semibold mb-1.5" for="stackLanguage">Stack / language <span class="font-normal text-muted">(optional)</span></label>
                 <input wire:model="stackLanguage" id="stackLanguage" type="text" maxlength="255"
