@@ -482,6 +482,23 @@ class IntakeFormTest extends TestCase
         }
     }
 
+    public function test_every_section_field_is_a_unique_form_property_with_a_unique_label(): void
+    {
+        $labels = [];
+        $properties = [];
+
+        foreach (IntakeSection::cases() as $section) {
+            foreach ($section->fields() as $property => [$label]) {
+                $this->assertTrue(property_exists(IntakeForm::class, $property), "{$section->name}: no form property $property");
+                // visibleFields() merges with +=, so a shared property would be silently dropped.
+                $this->assertNotContains($property, $properties, "{$section->name}: property $property is used twice");
+                $properties[] = $property;
+                $this->assertNotContains($label, $labels, "{$section->name}: label '$label' is used twice");
+                $labels[] = $label;
+            }
+        }
+    }
+
     #[TestWith(['Site Migration ($249)', 'hostingProvider', ['wpAdminAccess' => 'Yes']])]
     #[TestWith(['Site Migration ($249)', 'currentHost', ['wpAdminAccess' => 'Yes']])]
     #[TestWith(['API Integration', 'integrations', ['startingPoint' => 'Starting from scratch']])]
@@ -495,6 +512,29 @@ class IntakeFormTest extends TestCase
             ->assertHasErrors([$field => 'max']);
 
         $this->assertDatabaseCount('intakes', 0);
+    }
+
+    public function test_a_whitespace_only_optional_answer_is_dropped_not_saved(): void
+    {
+        Queue::fake();
+
+        // Laravel skips max:255 on a whitespace-only string, so it is trimmed first.
+        $this->form(['service' => 'Dockerize an Application', 'stackLanguage' => str_repeat(' ', 300)])
+            ->call('submit')
+            ->assertHasNoErrors();
+
+        $this->assertNull(Intake::sole()->details);
+    }
+
+    public function test_optional_answers_are_saved_trimmed_and_a_zero_is_kept(): void
+    {
+        Queue::fake();
+
+        $this->form(['service' => 'Dockerize an Application', 'stackLanguage' => '  0  '])
+            ->call('submit')
+            ->assertHasNoErrors();
+
+        $this->assertSame(['Stack / language' => '0'], Intake::sole()->details);
     }
 
     public function test_a_hidden_section_answer_is_not_length_checked(): void

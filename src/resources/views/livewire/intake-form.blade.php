@@ -99,7 +99,7 @@
                 <fieldset>
                     <legend class="block text-sm font-semibold mb-2">Do you have WordPress admin access?</legend>
                     <div class="flex flex-wrap gap-4">
-                        @foreach(IntakeForm::WP_ADMIN_ACCESS as $opt)
+                        @foreach(IntakeSection::WP_ADMIN_ACCESS as $opt)
                         <label class="flex items-center gap-2 text-sm cursor-pointer">
                             <input wire:model="wpAdminAccess" type="radio" name="wpAdminAccess" value="{{ $opt }}" required
                                    @invalid('wpAdminAccess')
@@ -141,7 +141,7 @@
                 <fieldset>
                     <legend class="block text-sm font-semibold mb-2">Starting point</legend>
                     <div class="flex flex-wrap gap-4">
-                        @foreach(IntakeForm::STARTING_POINTS as $opt)
+                        @foreach(IntakeSection::STARTING_POINTS as $opt)
                         <label class="flex items-center gap-2 text-sm cursor-pointer">
                             <input wire:model="startingPoint" type="radio" name="startingPoint" value="{{ $opt }}" required
                                    @invalid('startingPoint')

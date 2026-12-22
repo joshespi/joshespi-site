@@ -33,18 +33,6 @@ class IntakeForm extends Component
         'Flexible',
     ];
 
-    public const WP_ADMIN_ACCESS = [
-        'Yes',
-        'Not yet',
-        'Need help getting it',
-        'No',
-    ];
-
-    public const STARTING_POINTS = [
-        'Existing code to extend',
-        'Starting from scratch',
-    ];
-
     // The catch-all service: asks no follow-up questions. A config key, named
     // here so the factory and tests don't repeat the string.
     public const OTHER_SERVICE = 'Not sure / other';
@@ -135,6 +123,12 @@ class IntakeForm extends Component
             return;
         }
 
+        // Laravel skips max:255 on a whitespace-only string, so trim section
+        // answers first: a blank one is then dropped instead of saved.
+        foreach (array_keys($this->visibleFields()) as $property) {
+            $this->{$property} = trim($this->{$property});
+        }
+
         // Validate first — a failed validation is a typo, not a submission,
         // and should not burn one of the five attempts.
         try {
@@ -199,30 +193,10 @@ class IntakeForm extends Component
             'message' => 'required|string|min:20|max:3000',
         ];
 
-        // The optional free-text answers are saved into details and pushed to
-        // the tracker, so they get the same cap as url. Only checked while
-        // their section shows: a hidden one is never saved.
-        $optionalText = 'nullable|string|max:255';
-
-        if ($this->shows(IntakeSection::WordPress)) {
-            $rules['wpAdminAccess'] = ['required', Rule::in(self::WP_ADMIN_ACCESS)];
-            $rules['hostingProvider'] = $optionalText;
-        }
-
-        if ($this->shows(IntakeSection::CurrentHost)) {
-            $rules['currentHost'] = $optionalText;
-        }
-
-        if ($this->shows(IntakeSection::Development)) {
-            $rules['startingPoint'] = ['required', Rule::in(self::STARTING_POINTS)];
-        }
-
-        if ($this->shows(IntakeSection::Integrations)) {
-            $rules['integrations'] = $optionalText;
-        }
-
-        if ($this->shows(IntakeSection::DevOps)) {
-            $rules['stackLanguage'] = $optionalText;
+        // Section answers are only checked while their section shows: a
+        // hidden one is never saved.
+        foreach ($this->visibleFields() as $property => [, $fieldRules]) {
+            $rules[$property] = $fieldRules;
         }
 
         return $rules;
@@ -233,29 +207,27 @@ class IntakeForm extends Component
     {
         $details = [];
 
-        if ($this->shows(IntakeSection::WordPress)) {
-            $details['WP admin access'] = $this->wpAdminAccess;
-            if ($this->hostingProvider) {
-                $details['Hosting provider'] = $this->hostingProvider;
+        // Required answers already passed validation, so only blanks are left out.
+        foreach ($this->visibleFields() as $property => [$label]) {
+            if ($this->{$property} !== '') {
+                $details[$label] = $this->{$property};
             }
         }
 
-        if ($this->shows(IntakeSection::CurrentHost) && $this->currentHost) {
-            $details['Current host'] = $this->currentHost;
-        }
-
-        if ($this->shows(IntakeSection::Development)) {
-            $details['Starting point'] = $this->startingPoint;
-        }
-
-        if ($this->shows(IntakeSection::Integrations) && $this->integrations) {
-            $details['Integrations / APIs'] = $this->integrations;
-        }
-
-        if ($this->shows(IntakeSection::DevOps) && $this->stackLanguage) {
-            $details['Stack / language'] = $this->stackLanguage;
-        }
-
         return $details;
+    }
+
+    /** The fields of every section the selected service shows, in section order. */
+    private function visibleFields(): array
+    {
+        $fields = [];
+
+        foreach (IntakeSection::cases() as $section) {
+            if ($this->shows($section)) {
+                $fields += $section->fields();
+            }
+        }
+
+        return $fields;
     }
 }
