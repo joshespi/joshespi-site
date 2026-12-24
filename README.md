@@ -14,7 +14,7 @@ so nginx continues to resolve client IPs for the intake rate limit.
 ## Stack
 
 - PHP 8.5-FPM + Laravel 13 + Livewire 4
-- SQLite (dev) — MariaDB 11.4 (prod, `joshespi_db` container)
+- SQLite (dev and prod) — MariaDB 11.4 is optional (`joshespi_db` container)
 - nginx:alpine (inside compose)
 - Tailwind CSS v4 via Vite
 - Brevo SMTP (`smtp-relay.brevo.com:587`)
@@ -37,11 +37,17 @@ container as env vars, not as a file it can write to.)
 
 App at `http://localhost:8081`, admin at `/admin`.
 
-## MariaDB (prod)
+## Database
 
-The database runs as the `joshespi_db` service under the `mariadb` compose
-profile. That keeps a dev checkout on SQLite from needing DB passwords just to
-boot. To turn it on, set these in `.env`:
+Dev and prod both use SQLite (`DB_CONNECTION=sqlite`). The data is one file,
+`src/database/database.sqlite`.
+
+### MariaDB (optional)
+
+MariaDB is available as the `joshespi_db` service under the `mariadb` compose
+profile, so a SQLite checkout needs no DB passwords just to boot. Switching
+starts with an empty database: existing SQLite data is not copied over. To turn
+it on, set these in `.env`:
 
 ```ini
 COMPOSE_PROFILES=mariadb
@@ -163,5 +169,5 @@ backtick as an escape character, not backslash, so `` `$ `` is needed there inst
 | `MAIL_USERNAME`         | Brevo SMTP login; `null` for local Mailpit     |
 | `MAIL_PASSWORD`         | Brevo SMTP API key; `null` for Mailpit         |
 | `INTAKE_NOTIFY_ADDRESS` | Where new-intake notifications land            |
-| `COMPOSE_PROFILES`      | `mariadb` to run the DB container (prod)       |
-| `DB_*`                  | See [MariaDB (prod)](#mariadb-prod)            |
+| `COMPOSE_PROFILES`      | `mariadb` to run the optional DB container     |
+| `DB_*`                  | See [Database](#database)                      |

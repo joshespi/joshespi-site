@@ -17,7 +17,11 @@ Changes before 2026-11-24 are in git history.
 - Intake delivery failure rules (permanent vs. transient, log level) moved into a `DeliveryChannel` class.
 - Intake form section names are now an `IntakeSection` enum, used by `config/intake.php` and the form.
 - Each `IntakeSection` now lists its own fields (rules and saved label), so the form validates and saves section answers in one loop.
-- CI now deploys to the server `apps` instead of core-services. **Required:** move the site first, as described in `docs/deploy-runner.md`.
+- CI now deploys to the server `apps` instead of core-services.
+
+### Security
+
+- Updated `league/commonmark` to 2.11.2, which fixes a memory exhaustion advisory that was failing the CI dependency audit.
 
 ## 2026-12-08 (431fc6a)
 

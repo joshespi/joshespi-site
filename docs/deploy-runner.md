@@ -8,8 +8,7 @@ the job calls `deploy-app joshespi rollback`, which puts the code back on the
 previous commit if that deploy got as far as checking out new code.
 
 Same setup as tvtime, omnigeek and the ledger. Only the repo, runner name,
-labels and `deploy-app` case are new. The site used to run on core-services;
-section 4 covers the move.
+labels and `deploy-app` case are new.
 
 ## 1. GitHub repo settings
 
@@ -63,21 +62,15 @@ sudo ./svc.sh start
 ## 3. Server: `deploy-app joshespi`
 
 On `apps`, the deploy key's line in `/home/joshe/.ssh/authorized_keys` must run
-`/usr/local/bin/deploy-app` as a forced command. If the key or the script is not
-there yet, copy both from core-services. Never add the key without its
-`command=` part: that would give the runner a full shell. Then add a `joshespi`
-case (match how the script splits `$SSH_ORIGINAL_COMMAND` into app and ref):
+`/usr/local/bin/deploy-app` as a forced command. Never add the key without its
+`command=` part: that would give the runner a full shell.
 
-```bash
-joshespi)
-  cd <checkout>    # full path of the prod checkout on apps
-  case "$ref" in
-    rollback) exec bash scripts/deploy.sh --rollback ;;
-    ''|-*|*[!A-Za-z0-9._-]*) echo "bad ref" >&2; exit 2 ;;
-  esac
-  DEPLOY_REF="$ref" exec bash scripts/deploy.sh
-  ;;
-```
+`deploy-app` accepts `<app> <tag|sha>` or `<app> rollback`, and finds the
+checkout through the link `/opt/apps/<app>`. This site needs two things there:
+
+- `/opt/apps/joshespi` links to `/home/joshe/hdd-storage/joshespi-site`.
+- `joshespi` is in the list of apps whose own `scripts/deploy.sh` does the whole
+  job. `deploy-app` passes it the ref as `DEPLOY_REF`, or `--rollback`.
 
 `scripts/deploy.sh` takes a lock, refuses to run over edited tracked files,
 fetches and checks out the ref (detached HEAD), records the previous commit in
@@ -89,7 +82,7 @@ reach `origin` (`git remote -v` must point at GitHub).
 Checks on the existing checkout before the first CI deploy:
 
 ```bash
-cd <checkout>
+cd /home/joshe/hdd-storage/joshespi-site
 git remote -v                      # deploy.sh fetches from origin
 git status --untracked-files=no    # must be clean
 grep TRUSTED_PROXY_IP= .env        # must be set: compose refuses every command while it is blank
@@ -97,45 +90,12 @@ docker compose ps                  # joshe can run docker
 bash scripts/deploy.sh --no-pull   # deploy the current checkout end to end
 ```
 
-## 4. Moving the site from core-services
-
-CI now deploys only to `apps`. Until the reverse proxy points there, a CI
-deploy does not change the live site. Do this before the next `v*` tag or
-`deploy` label.
-
-1. On `apps`, clone the repo. Copy `.env` from core-services, so `APP_KEY` and
-   the database passwords stay the same. Check `JOSHESPI_BIND_ADDR`: if it is
-   set, it must be an address of `apps`.
-2. On `apps`, run `docker compose up -d --build`. When the app is healthy, run
-   `docker compose stop joshespi_queue joshespi_scheduler`.
-3. On core-services, stop everything but the database, so no new intake or
-   queued job is missed. The site is down from here until step 6.
-
-   ```bash
-   docker compose stop joshespi_nginx joshespi_queue joshespi_scheduler joshespi_app
-   scripts/backup.sh
-   ```
-
-4. Copy the newest pair from `backups/` on core-services to `backups/` on
-   `apps`, then run `scripts/restore.sh` there.
-5. On `apps`, run `bash scripts/deploy.sh --no-pull`. It migrates, starts the
-   queue and scheduler, and checks `/up`. Confirm the intakes show in `/admin`.
-6. Point the reverse proxy at `apps`, port 8081.
-7. Add the backup cron line from the README on `apps`, and remove it on
-   core-services. Leave the old stack stopped: a second queue worker or
-   scheduler would send emails twice. Keep its data until the new server has
-   good backups.
-
-To go back before step 6, start the old stack again with `docker compose up -d`.
-After step 6, new intakes exist only on `apps`, so going back loses them unless
-the data is copied back.
-
-## 5. First deploy
+## 4. First deploy
 
 Push a tag on main (`git tag v<version> && git push origin v<version>`) or
 merge a PR with the `deploy` label, then watch the Actions tab.
 
-## 6. When a deploy fails
+## 5. When a deploy fails
 
 The rollback step returns the code to the previous commit only, and only when
 the failed deploy had already checked out new code (`.deploy-previous` reads

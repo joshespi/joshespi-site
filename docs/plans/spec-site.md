@@ -33,7 +33,7 @@ and commit messages.
 - Inputs and outputs: form fields and limits, both emails, the tracker payload,
   artisan commands.
 - Constraints: an intake is never lost when mail fails; client IPs are trusted
-  only from the reverse proxy; there is no sign-up; prod uses MariaDB, dev SQLite.
+  only from the reverse proxy; there is no sign-up; dev and prod use SQLite.
 - Out of scope: filled in from the open questions.
 
 **Sources**: `README.md`, `docs/deploy-runner.md`, `CHANGELOG.md`,
