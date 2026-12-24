@@ -6,7 +6,7 @@ Releases are named by date and short build hash. If version tags are adopted lat
 
 Changes before 2026-11-24 are in git history.
 
-## [Unreleased]
+## 2026-12-23 (6a3bea7)
 
 ### Added
 
