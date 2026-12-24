@@ -123,9 +123,9 @@ class IntakeForm extends Component
             return;
         }
 
-        // Laravel skips max:255 on a whitespace-only string, so trim section
+        // Laravel skips max:255 on a whitespace-only string, so trim the optional
         // answers first: a blank one is then dropped instead of saved.
-        foreach (array_keys($this->visibleFields()) as $property) {
+        foreach (['url', ...array_keys($this->visibleFields())] as $property) {
             $this->{$property} = trim($this->{$property});
         }
 

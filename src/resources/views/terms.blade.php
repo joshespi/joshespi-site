@@ -8,7 +8,7 @@
 <section class="py-20 px-6">
     <div class="max-w-3xl mx-auto">
         <h1 class="text-4xl mb-2">Terms of Service</h1>
-        <p class="text-muted text-sm mb-12">Last updated: {{ date('F j, Y') }}</p>
+        <p class="text-muted text-sm mb-12">Last updated: September 5, 2026</p>
 
         <div class="prose prose-sm max-w-none space-y-8 text-muted leading-relaxed">
 

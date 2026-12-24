@@ -45,8 +45,8 @@ return [
             'port' => env('MAIL_PORT', 2525),
             'username' => env('MAIL_USERNAME'),
             'password' => env('MAIL_PASSWORD'),
-            // PHP's 60s socket default would leave a visitor on "Sending..." for
-            // two minutes when the relay is down: the intake form tries both emails.
+            // PHP's 60s socket default would tie up the only queue worker, and the
+            // admin's Resend button, for a minute per email when the relay is down.
             'timeout' => env('MAIL_TIMEOUT', 10),
             'local_domain' => env('MAIL_EHLO_DOMAIN', parse_url((string) env('APP_URL', 'http://localhost'), PHP_URL_HOST)),
         ],

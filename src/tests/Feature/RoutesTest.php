@@ -131,6 +131,18 @@ class RoutesTest extends TestCase
             ->assertSee('<title>About Josh Espinoza — Full Stack Engineer</title>', escape: false);
     }
 
+    public function test_policy_dates_do_not_move_on_their_own(): void
+    {
+        // These were once date('F j, Y'), which claimed a new revision every day.
+        $this->travelTo('2031-02-03');
+
+        foreach (['/privacy', '/terms'] as $path) {
+            $this->get($path)
+                ->assertSee('Last updated: ')
+                ->assertDontSee('February 3, 2031');
+        }
+    }
+
     public function test_mobile_nav_is_present(): void
     {
         $this->get('/')

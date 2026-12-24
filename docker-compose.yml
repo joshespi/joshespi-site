@@ -72,10 +72,11 @@ services:
     container_name: joshespi_queue
     command: ["php", "artisan", "queue:work", "--sleep=3", "--max-time=3600"]
 
-  # Production database. Opt-in through COMPOSE_PROFILES=mariadb in .env, so a
-  # dev checkout on SQLite doesn't need DB passwords just to boot. The
-  # container name and the "joshespi" database are what scripts/backup.sh and
-  # restore.sh expect. No published port: only the app reaches it.
+  # Optional database: dev and production both use SQLite by default. Opt-in
+  # through COMPOSE_PROFILES=mariadb in .env, so a SQLite checkout doesn't need
+  # DB passwords just to boot. The container name and the "joshespi" database are
+  # what scripts/backup.sh and restore.sh expect. No published port: only the app
+  # reaches it.
   joshespi_db:
     image: mariadb:11.4
     container_name: joshespi_db

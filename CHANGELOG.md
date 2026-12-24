@@ -2,9 +2,28 @@
 
 Notable changes to this site. The format follows [Keep a Changelog 1.1.0](https://keepachangelog.com/en/1.1.0/).
 
-Releases are named by date and short build hash. If version tags are adopted later, headings switch to `## [X.Y.Z] - YYYY-MM-DD`.
+Releases from 1.0.1 on are named by version tag. Older ones are named by date and short build hash.
 
 Changes before 2026-11-24 are in git history.
+
+## [1.0.1] - 2026-12-23
+
+### Added
+
+- Site spec in `docs/spec.md`, and README steps for deleting a client's data.
+
+### Changed
+
+- The privacy page now covers server logs, the project tracker and backups, and says when deleted data leaves the backups.
+- `restore.sh` checks the backup files before touching anything, stops the app, scheduler and queue while it runs, and refuses a database backup with no matching storage archive.
+
+### Fixed
+
+- SQLite backups are now a consistent snapshot, so a write during the backup can no longer corrupt the copy.
+- A failed backup no longer leaves a partial pair of files behind.
+- A restore removes leftover SQLite journal files, which could have corrupted the restored database.
+- The privacy and terms pages show a fixed "Last updated" date instead of today's date.
+- A site URL of only spaces on the intake form is now dropped instead of saved.
 
 ## 2026-12-23 (6a3bea7)
 

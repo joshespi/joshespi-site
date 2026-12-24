@@ -3,7 +3,9 @@
 Laravel 13 + Livewire, self-hosted in Docker, behind an nginx reverse proxy that
 runs on a **different machine** and terminates TLS. Published on `8081`.
 
-That split is load-bearing: the port must be reachable on the LAN, not just on
+What the site is meant to do: [docs/spec.md](docs/spec.md).
+
+The proxy split is load-bearing: the port must be reachable on the LAN, not just on
 the docker host's loopback, or the proxy has nothing to connect to and every
 request comes back 502. Set `JOSHESPI_BIND_ADDR` in `.env` to pin it to one
 interface; it defaults to `0.0.0.0`. Set `TRUSTED_PROXY_IP` in the root `.env`
@@ -102,6 +104,26 @@ with the same email to reset a password:
 docker compose exec -it joshespi_app php artisan admin:user you@example.com
 ```
 
+### Deleting a client's data
+
+The privacy page promises confirmation within 7 business days. When a client
+asks for deletion:
+
+1. Find all of their intakes in `/admin`. Note each intake's number.
+2. Delete each one in `/admin`. This also deletes its notes.
+3. If the tracker push is or was on, delete the matching records in Tradesman
+   Tracker. Their external id is `joshespi-site-<number>`.
+4. Delete the notification emails, receipts and any replies from the mailbox,
+   including sent mail and trash.
+5. Failed deliveries can leave the client's address in error text. Delete their
+   lines from `src/storage/logs/laravel.log`, and clear the failed job records
+   with `docker compose exec joshespi_app php artisan queue:flush`. That clears
+   every failed job, but each intake keeps its own error and can still be resent.
+6. Leave the backups alone. The newest 14 are kept, so with the nightly cron
+   running the data is gone from them after about 14 days. If you restore an
+   older backup before then, delete the intake again.
+7. Reply to the client to confirm, then delete that conversation too.
+
 ## Day-to-day
 
 ```bash
@@ -127,7 +149,7 @@ DEPLOY_REF=v1.2.0 bash scripts/deploy.sh  # an exact tag or commit
 bash scripts/deploy.sh --rollback         # code back to before the last deploy
 ```
 
-Each deploy backs up first, and only one runs at a time. See the header of
+Each deploy backs up before migrating, and only one runs at a time. See the header of
 `scripts/deploy.sh` for the rest of the flags.
 
 ## Backups
@@ -138,27 +160,21 @@ Each deploy backs up first, and only one runs at a time. See the header of
 ./scripts/restore.sh 1       # one step back
 ```
 
+A SQLite backup is a consistent snapshot, taken through PHP in the app image, so
+it is safe while the site runs. A restore stops the app, scheduler and queue
+first and starts them again afterwards; visitors see the maintenance page.
+
 Cron on prod: `15 3 * * * cd /path/to/repo && ./scripts/backup.sh >> /var/log/joshespi-backup.log 2>&1`
 
 ## Keep Brevo alive
 
-Brevo expires SMTP keys after inactivity. Send a throwaway test email through
-prod's Brevo relay periodically (e.g. every couple weeks) to keep it active:
-
-PowerShell:
-
-```powershell
-docker compose exec joshespi_app php artisan tinker --execute="Illuminate\Support\Facades\Mail::raw('Brevo keepalive test - ' . now(), fn (`$m) => `$m->to(config('mail.from.address'))->subject('Brevo keepalive'));"
-```
-
-bash:
+Brevo expires SMTP keys after inactivity. The scheduler container sends a test
+email every Monday at 09:00 UTC to keep the key active, and logs the result to
+`src/storage/logs/mail-test.log`. To send one by hand:
 
 ```bash
-docker compose exec joshespi_app php artisan tinker --execute="Illuminate\Support\Facades\Mail::raw('Brevo keepalive test - ' . now(), fn (\$m) => \$m->to(config('mail.from.address'))->subject('Brevo keepalive'));"
+docker compose exec joshespi_app php artisan mail:test
 ```
-
-Sends to `MAIL_FROM_ADDRESS`, so no extra recipient config needed. (PowerShell only treats
-backtick as an escape character, not backslash, so `` `$ `` is needed there instead of `\$`.)
 
 ## Env vars
 
@@ -169,5 +185,9 @@ backtick as an escape character, not backslash, so `` `$ `` is needed there inst
 | `MAIL_USERNAME`         | Brevo SMTP login; `null` for local Mailpit     |
 | `MAIL_PASSWORD`         | Brevo SMTP API key; `null` for Mailpit         |
 | `INTAKE_NOTIFY_ADDRESS` | Where new-intake notifications land            |
+| `TRACKER_URL`           | Tradesman Tracker base URL; empty disables it  |
+| `TRACKER_TOKEN`         | Tracker bearer token; empty disables it        |
+| `TRUSTED_PROXY_IP`      | Reverse proxy's LAN address; required          |
+| `JOSHESPI_BIND_ADDR`    | Interface for port 8081; default `0.0.0.0`     |
 | `COMPOSE_PROFILES`      | `mariadb` to run the optional DB container     |
 | `DB_*`                  | See [Database](#database)                      |

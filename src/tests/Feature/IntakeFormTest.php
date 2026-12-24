@@ -526,6 +526,17 @@ class IntakeFormTest extends TestCase
         $this->assertNull(Intake::sole()->details);
     }
 
+    public function test_a_whitespace_only_site_url_is_dropped_not_saved(): void
+    {
+        Queue::fake();
+
+        $this->form(['url' => str_repeat(' ', 300)])
+            ->call('submit')
+            ->assertHasNoErrors();
+
+        $this->assertNull(Intake::sole()->url);
+    }
+
     public function test_optional_answers_are_saved_trimmed_and_a_zero_is_kept(): void
     {
         Queue::fake();
